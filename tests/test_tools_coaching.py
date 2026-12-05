@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import dataclasses
 import unittest
 
 from mcp.server.mcpserver.exceptions import ToolError
 
 from speediance_mcp.tools import coaching
 from tests import fixtures as fx
-from tests.helpers import make_app
+from tests.helpers import CREDS, make_app
 
 
 def empty_account_routes():
@@ -39,6 +40,16 @@ class TestSnapshot(unittest.TestCase):
         got = coaching.get_athlete_snapshot(app)
         self.assertEqual(got["memory"]["avoidedExercises"],
                          [{"groupId": 600, "name": "Single Arm Cable Row", "reason": "left shoulder"}])
+
+
+    def test_lifetime_volume_is_in_the_display_unit(self):
+        # Speediance keeps the profile's lifetime totalCapacity in pounds on every account.
+        app, _ = make_app(self)
+        self.assertEqual(coaching.get_athlete_snapshot(app)["profile"]["lifetime"]["volume"], 250000.0)
+        routes = fx.standard_routes()
+        routes[("GET", "/api/app/userinfo/info")] = {**fx.PROFILE, "totalCapacity": 816.2}
+        app, _ = make_app(self, routes, creds=dataclasses.replace(CREDS, unit="kg"))
+        self.assertEqual(coaching.get_athlete_snapshot(app)["profile"]["lifetime"]["volume"], 371.0)
 
 
 class TestStrength(unittest.TestCase):

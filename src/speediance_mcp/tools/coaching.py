@@ -6,7 +6,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from ..speediance import offmachine as offmachine_adapt
 from ..speediance.muscles import attribute, muscle_index, ratios, untrained
-from ..speediance.parsing import epley, round_half
+from ..speediance.parsing import KG_LB_SCALE, epley, round_half
 from .health import recovery_block
 from ._common import is_health_import, other_activity, record_summary, resolve_group, session_exercises
 
@@ -43,6 +43,15 @@ def _best_set(exercise: dict) -> dict | None:
     return max(sets, key=lambda s: epley(s["weight"], s["reps"])) if sets else None
 
 
+def _lifetime_volume(raw, unit: str):
+    """The profile's lifetime totalCapacity, in the display unit. Speediance keeps it in pounds
+    whatever the account unit: a kg account with sessions of 245 and 126 kg (and the range stats
+    saying 371.0) reported 816.2 = 371 x 2.2 (verified live 2026-12-05). lb accounts are as stored."""
+    if raw is None or unit != "kg":
+        return raw
+    return round(raw / KG_LB_SCALE, 1)
+
+
 def get_athlete_snapshot(app, days: int = 14) -> dict:
     """Everything needed before planning: profile (bodyweight, age, watch), the coaching memory
     (active facts grouped as constraints{hard, soft} / preferences / goals / observations / conflicts,
@@ -70,7 +79,8 @@ def get_athlete_snapshot(app, days: int = 14) -> dict:
             "watchPaired": bool(profile.get("isWatch")),
             "trainingDays": profile.get("trainingDays"),
             "lifetime": {"minutes": round((profile.get("totalTrainingTime") or 0) / 60),
-                         "volume": profile.get("totalCapacity"), "calories": profile.get("totalCalorie")},
+                         "volume": _lifetime_volume(profile.get("totalCapacity"), app.api.unit),
+                         "calories": profile.get("totalCalorie")},
         },
         "memory": {
             "facts": memory.fact_digest(),
