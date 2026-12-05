@@ -37,18 +37,18 @@ def is_health_import(record: dict) -> bool:
     return not record.get("trainingId") or bool(record.get("belongUserHealth"))
 
 
-def session_exercises(app, route: str, payload, training_id) -> dict:
+def session_exercises(app, route: str, payload, training_id, reps: bool = False) -> dict:
     """Parse a session's exercises, falling back to freeTrainingDetail for a quick single-exercise
     session: `freeTraining` on a type-7/1/6 session sometimes has no `actionList` at all (a strength
     session logged as one movement), while `freeTrainingDetail` still has the real per-set data in
     the same list-route shape as custom-template/course sessions. Guided cardio already gets its
     data from the separate `intervals` route, so this never fires for it."""
-    parsed = normalize_session(route, payload)
+    parsed = normalize_session(route, payload, reps=reps)
     if (route == FREE_ROUTE and isinstance(payload, dict) and not parsed["exercises"]
             and not is_cardio(payload)):
         rows = app.api.free_intervals(training_id)
         if rows:
-            parsed = {**parsed, "exercises": parse_list_exercises(rows)}
+            parsed = {**parsed, "exercises": parse_list_exercises(rows, reps=reps)}
     return parsed
 
 

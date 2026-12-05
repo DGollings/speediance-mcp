@@ -91,17 +91,27 @@ def _heart_rate_present(exercises: list[dict]) -> bool:
     return any(entry.get("maxHeartRate") for ex in exercises for entry in ex["setLog"])
 
 
-def get_session_detail(app, training_id: int, type: int = 0) -> dict:
+def get_session_detail(app, training_id: int, type: int = 0, reps: bool = False) -> dict:
     """The actual per-exercise log — sets, reps and weight per movement — for ONE completed session.
+    reps=true adds per-rep form telemetry to template, course and AI sessions: each exercise gets
+    `repAnalysis` (per worked set: every rep's range of motion in cm and bar speed per cable, power,
+    duration and load, flagged "ghost" (the bar being taken, counted as a rep), "<side> side didn't
+    complete" or "partial" (well short of the range of the set's first reps), plus a summary with
+    velocityLossPct — fastest early rep to last rep; under ~20% is well short of failure, over ~40%
+    near it — an `effort` reading that calls a set with half reps or a stalled cable near failure
+    whatever its speed (shorter reps keep the bar fast), and left/right balance) and `speedianceScores` (Speediance's own form scores,
+    apparently 1-5). Use it to judge effort and form breakdown; Free Lift has none.
     `type` is optional and advisory: the session type is always resolved from this account's own
     history, so only sessions you own can be read. resolvedType:false means the id isn't in your
     history. Rowing/ski sessions add `cardio` (pace per 500m, speed, watts, calories/min); guided
     cardio adds per-interval rows, and rowing with recorded telemetry adds `rowing` — per-block
     stroke rate, pace, watts and how much of each block stayed inside its target stroke-rate band.
     Weights are already in displayUnit — never convert.
-    Set modes: a session records no mode (standard/chain/eccentric) and no overload amount. Per-rep
-    weights are measured force, so a chain set's weight (and the exercise's topWeight) reads above
-    the load that was set, and an eccentric set shows only the concentric load. The only record of
+    Set modes: a session records no mode (standard/chain/eccentric) and no overload amount. On a
+    standard set the logged weight is the load that was set (flat across its reps; a change made
+    mid-set shows as the set's highest load). Chain and eccentric sets log what the cables measured,
+    so a chain set's weight (and the exercise's topWeight) reads above the load that was set, and an
+    eccentric set shows only the concentric load. The only record of
     which sets were chain or eccentric is the source template, which Speediance rewrites after each
     session; when that record still belongs to this session, each exercise carries `modeHint` per
     set. Without modeHint the modes are unknown — don't assume standard for a surprising weight.
@@ -111,9 +121,9 @@ def get_session_detail(app, training_id: int, type: int = 0) -> dict:
     the session was saved: heaviest weight, most volume or best estimated 1RM for that movement at that
     time. They do not mean it is still the all-time best, and they are not ours (get_strength_profile
     computes its own estimates). Only custom-template sessions carry them; Free Lift and off-machine
-    exercises always show none, which means "no flag available", not "no PB". Speediance's figures are
-    measured force and the session carries no set-mode field, so a chain-mode set logs a higher weight
-    than its setting and can set a weight or volume PB: treat those two with care on chain work."""
+    exercises always show none, which means "no flag available", not "no PB". The session carries no
+    set-mode field, so a chain-mode set logs a higher weight than its setting and can set a weight or
+    volume PB: treat those two with care on chain work."""
     try:
         record = app.api.find_session(training_id)
     except SessionNotFound:
@@ -144,7 +154,7 @@ def get_session_detail(app, training_id: int, type: int = 0) -> dict:
                        "towards volume and personal bests.")
         return out
     route, payload = app.api.session_payload(record)
-    parsed = session_exercises(app, route, payload, record["trainingId"])
+    parsed = session_exercises(app, route, payload, record["trainingId"], reps=reps)
     if route == FREE_ROUTE and isinstance(payload, dict):
         summary = payload
     else:

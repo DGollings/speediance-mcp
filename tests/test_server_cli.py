@@ -39,7 +39,7 @@ class TestServer(unittest.TestCase):
         self.assertTrue(all(t.description for t in tools))
         detail = next(t for t in tools if t.name == "get_session_detail")
         schema = detail.input_schema if hasattr(detail, "input_schema") else detail.inputSchema
-        self.assertEqual(set(schema["properties"]), {"training_id", "type"})
+        self.assertEqual(set(schema["properties"]), {"training_id", "type", "reps"})
 
     def test_instructions_cover_the_curated_facts(self):
         from speediance_mcp.server import INSTRUCTIONS

@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from .reps import analyse_set, speediance_scores
 from .routes import FREE_ROUTE
 
 
@@ -144,17 +145,32 @@ def _exercise(name, group_id, kind: str, entries: list[dict], pbs: list[str] | N
     }
 
 
-def parse_list_exercises(payload) -> list[dict]:
-    """Custom-template, course and AI routes: a list of exercises with `finishedReps`."""
+def parse_list_exercises(payload, reps: bool = False) -> list[dict]:
+    """Custom-template, course and AI routes: a list of exercises with `finishedReps`. With `reps`,
+    each exercise also carries `repAnalysis` (one entry per worked set, see reps.py) and
+    `speedianceScores`."""
     out = []
     for raw in payload or []:
         if not isinstance(raw, dict):
             continue
         kind = kind_of(raw)
-        entries = [_list_set(kind, s, i) for i, s in enumerate(raw.get("finishedReps") or [], 1)
-                   if isinstance(s, dict)]
-        out.append(_exercise(raw.get("actionLibraryName"), raw.get("actionLibraryGroupId"), kind, entries,
-                              personal_bests(raw)))
+        sets = [s for s in raw.get("finishedReps") or [] if isinstance(s, dict)]
+        entries = [_list_set(kind, s, i) for i, s in enumerate(sets, 1)]
+        analyses = []
+        if reps:
+            worked = [s for s, e in zip(sets, entries) if not e["skipped"]]
+            for number, s in enumerate(worked, 1):
+                analysis = analyse_set(s.get("trainingInfoDetail") or {})
+                if analysis:
+                    analyses.append({"setIndex": number, **analysis})
+        exercise = _exercise(raw.get("actionLibraryName"), raw.get("actionLibraryGroupId"), kind, entries,
+                             personal_bests(raw))
+        if reps:
+            exercise["repAnalysis"] = analyses
+            scores = speediance_scores(raw)
+            if scores:
+                exercise["speedianceScores"] = scores
+        out.append(exercise)
     return out
 
 
@@ -214,11 +230,11 @@ def parse_free_exercises(payload) -> tuple[list[dict], list[str]]:
     return out, ([warning] if warning else [])
 
 
-def normalize_session(route: str, payload) -> dict:
+def normalize_session(route: str, payload, reps: bool = False) -> dict:
     if route == FREE_ROUTE:
         exercises, warnings = parse_free_exercises(payload)
     else:
-        exercises, warnings = parse_list_exercises(payload if isinstance(payload, list) else []), []
+        exercises, warnings = parse_list_exercises(payload if isinstance(payload, list) else [], reps=reps), []
     return {"exercises": exercises, "warnings": warnings}
 
 

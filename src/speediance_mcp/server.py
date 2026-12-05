@@ -82,6 +82,11 @@ PERSONAL BESTS — get_session_detail flags each exercise Speediance itself mark
 custom-template sessions carry them; empty means no flag, not no PB. Chain-mode sets can inflate the weight
 and volume flags. Say where a PB claim comes from: Speediance's flag, not one we computed.
 
+FORM — when reviewing a finished template, course or AI session, call get_session_detail with reps=true.
+Each set's summary.effort reads how close it went to failure from bar-speed loss and from form breaking down
+(half reps, one cable stalling). Judge the next load on that, not on reps completed alone: a set can hit
+every target rep with the last few cut short. Rep 1 is often a "ghost" (taking the bar); ignore it.
+
 UNITS — every weight is already in the account's displayUnit. Never convert.
 """
 
