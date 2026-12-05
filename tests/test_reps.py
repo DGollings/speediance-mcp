@@ -118,6 +118,14 @@ class TestSessionDetailReps(unittest.TestCase):
         self.assertNotIn("repAnalysis", got["exercises"][0])
         self.assertNotIn("speedianceScores", got["exercises"][0])
 
+    def test_only_flagged_reps_unless_rep_detail(self):
+        exercise = sessions.get_session_detail(self.app(), 5001, reps=True)["exercises"][0]
+        first = exercise["repAnalysis"][0]
+        self.assertNotIn("reps", first)
+        self.assertEqual(first["flaggedReps"], [{"rep": 1, "flags": ["ghost"], "romCm": {"left": 2.0, "right": 3.0}}])
+        full = sessions.get_session_detail(self.app(), 5001, reps=True, rep_detail=True)["exercises"][0]
+        self.assertEqual(len(full["repAnalysis"][0]["reps"]), 10)
+
     def test_rep_analysis_follows_the_worked_sets(self):
         exercise = sessions.get_session_detail(self.app(), 5001, reps=True)["exercises"][0]
         # The skipped set is dropped, so analysis set numbers match setLog's.

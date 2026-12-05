@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from .reps import analyse_set, speediance_scores
+from .reps import analyse_set, compact, speediance_scores
 from .routes import FREE_ROUTE
 
 
@@ -145,10 +145,10 @@ def _exercise(name, group_id, kind: str, entries: list[dict], pbs: list[str] | N
     }
 
 
-def parse_list_exercises(payload, reps: bool = False) -> list[dict]:
+def parse_list_exercises(payload, reps: bool = False, rep_detail: bool = False) -> list[dict]:
     """Custom-template, course and AI routes: a list of exercises with `finishedReps`. With `reps`,
-    each exercise also carries `repAnalysis` (one entry per worked set, see reps.py) and
-    `speedianceScores`."""
+    each exercise also carries `repAnalysis` (one entry per worked set, see reps.py: the summary and
+    the flagged reps, or every rep with `rep_detail`) and `speedianceScores`."""
     out = []
     for raw in payload or []:
         if not isinstance(raw, dict):
@@ -162,7 +162,7 @@ def parse_list_exercises(payload, reps: bool = False) -> list[dict]:
             for number, s in enumerate(worked, 1):
                 analysis = analyse_set(s.get("trainingInfoDetail") or {})
                 if analysis:
-                    analyses.append({"setIndex": number, **analysis})
+                    analyses.append({"setIndex": number, **(analysis if rep_detail else compact(analysis))})
         exercise = _exercise(raw.get("actionLibraryName"), raw.get("actionLibraryGroupId"), kind, entries,
                              personal_bests(raw))
         if reps:
@@ -230,11 +230,12 @@ def parse_free_exercises(payload) -> tuple[list[dict], list[str]]:
     return out, ([warning] if warning else [])
 
 
-def normalize_session(route: str, payload, reps: bool = False) -> dict:
+def normalize_session(route: str, payload, reps: bool = False, rep_detail: bool = False) -> dict:
     if route == FREE_ROUTE:
         exercises, warnings = parse_free_exercises(payload)
     else:
-        exercises, warnings = parse_list_exercises(payload if isinstance(payload, list) else [], reps=reps), []
+        exercises, warnings = parse_list_exercises(payload if isinstance(payload, list) else [], reps=reps,
+                                                   rep_detail=rep_detail), []
     return {"exercises": exercises, "warnings": warnings}
 
 

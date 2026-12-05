@@ -142,6 +142,13 @@ def analyse_set(detail: dict) -> dict | None:
     return {"summary": summary, "reps": reps}
 
 
+def compact(analysis: dict) -> dict:
+    """A set's analysis without the rep-by-rep rows: the summary plus only the reps that were flagged,
+    each with its flags and range of motion. A clean set lists none."""
+    flagged = [{"rep": r["rep"], "flags": r["flags"], "romCm": r["romCm"]} for r in analysis["reps"] if r["flags"]]
+    return {"summary": analysis["summary"], "flaggedReps": flagged}
+
+
 SCORE_KEYS = (("score", "total"), ("actionRating", "rating"), ("completionScore", "completion"),
               ("amplitudeStableScore", "romStability"), ("forceControlScore", "forceControl"),
               ("bilateralBalanceScore", "leftRightBalance"))

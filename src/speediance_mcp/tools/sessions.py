@@ -91,11 +91,11 @@ def _heart_rate_present(exercises: list[dict]) -> bool:
     return any(entry.get("maxHeartRate") for ex in exercises for entry in ex["setLog"])
 
 
-def get_session_detail(app, training_id: int, type: int = 0, reps: bool = False) -> dict:
+def get_session_detail(app, training_id: int, type: int = 0, reps: bool = False, rep_detail: bool = False) -> dict:
     """The actual per-exercise log — sets, reps and weight per movement — for ONE completed session.
     reps=true adds per-rep form telemetry to template, course and AI sessions: each exercise gets
-    `repAnalysis` (per worked set: every rep's range of motion in cm and bar speed per cable, power,
-    duration and load, flagged "ghost" (the bar being taken, counted as a rep), "<side> side didn't
+    `repAnalysis` (per worked set: a summary and the reps that were flagged — add rep_detail=true for
+    every rep's range of motion in cm and bar speed per cable, power, duration and load. Flags are "ghost" (the bar being taken, counted as a rep), "<side> side didn't
     complete" or "partial" (well short of the range of the set's first reps), plus a summary with
     velocityLossPct — fastest early rep to last rep; under ~20% is well short of failure, over ~40%
     near it — an `effort` reading that calls a set with half reps or a stalled cable near failure
@@ -154,7 +154,7 @@ def get_session_detail(app, training_id: int, type: int = 0, reps: bool = False)
                        "towards volume and personal bests.")
         return out
     route, payload = app.api.session_payload(record)
-    parsed = session_exercises(app, route, payload, record["trainingId"], reps=reps)
+    parsed = session_exercises(app, route, payload, record["trainingId"], reps=reps, rep_detail=rep_detail)
     if route == FREE_ROUTE and isinstance(payload, dict):
         summary = payload
     else:
