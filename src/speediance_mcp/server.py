@@ -1,4 +1,4 @@
-"""The MCP server: 28 tools over one Speediance account."""
+"""The MCP server: the tools over one Speediance account."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import typing
 from mcp.server.mcpserver import MCPServer
 
 from . import __version__
-from .tools import (account, calendar, coaching, exercises, memory_tools, offmachine, sessions,
+from .tools import (account, calendar, coaching, exercises, health, memory_tools, offmachine, sessions,
                     workouts)
 from .tools.errors import translate
 
@@ -55,6 +55,10 @@ EXERCISE MARKS — ★preferred and ⊘avoided movements:
 TEMPLATES — accounts hold a limited number of custom workouts. Prefer update_workout over creating new
 ones, and never delete a template to make room without asking. After create/update, check `verified`.
 
+SCHEDULING — schedule_workout books either one of the user's templates (`code`) or one of Speediance's
+official courses (`course_code`), never both. Find courses with browse_programs: a `query` lists matching
+single courses, a program_id lists each day's courses. Check `verified` after booking a course.
+
 OFF-MACHINE TRAINING — work done away from the Gym Monster (hotel gyms, free weights, travel):
 - When the user describes training that did NOT happen on the machine, record it with
   log_off_machine_workout. Speediance's own manual entry (which they add in the app) already makes the
@@ -67,6 +71,17 @@ OFF-MACHINE TRAINING — work done away from the Gym Monster (hotel gyms, free w
   are real training, but not sessions the machine recorded. Never describe them as machine work.
 - delete_off_machine_day only touches our log, never Speediance. Ask the user before calling it.
 
+RECOVERY — before planning or judging a hard session, read get_recovery (the snapshot carries a compact
+copy as `recovery`). Weigh trainingStatus.loadBand, sleep, outOfBaseline and fatiguedMuscles: a load ratio
+above 1.3, a short or poor night, or HRV below the user's own baseline all argue for an easier day, and a
+fatigued muscle shouldn't be loaded hard. Judge wellness values against the user's OWN band, never population
+norms. `feeds` says what answered — "error" means that data is unknown, never normal.
+
+PERSONAL BESTS — get_session_detail flags each exercise Speediance itself marked as a PB (weight, volume,
+1RM) and summarises them per session. They were true when the session was saved, not necessarily now. Only
+custom-template sessions carry them; empty means no flag, not no PB. Chain-mode sets can inflate the weight
+and volume flags. Say where a PB claim comes from: Speediance's flag, not one we computed.
+
 UNITS — every weight is already in the account's displayUnit. Never convert.
 """
 
@@ -75,6 +90,7 @@ TOOLS = (
     sessions.get_calendar, sessions.get_session_detail, sessions.get_heart_rate, sessions.get_training_stats,
     coaching.get_athlete_snapshot, coaching.get_strength_profile, coaching.compare_sessions, coaching.suggest_load,
     coaching.get_muscle_balance,
+    health.get_recovery, health.get_readiness_trend, health.get_body_metrics,
     exercises.list_exercises, exercises.get_exercise, exercises.mark_exercise, exercises.list_accessories,
     exercises.get_exercise_history,
     workouts.list_my_workouts, workouts.get_workout, workouts.create_workout, workouts.update_workout,

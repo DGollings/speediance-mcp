@@ -4,12 +4,14 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from ..library import accessory_names, summarize_exercise, variant_id
 from ..speediance.client import Rejected
-from ..speediance.writes import build_template, read_template, sets_for_kind, validate_sets, verify
+from ..speediance.writes import (build_template, carry_unmodelled, mode_name, read_template, sets_for_kind,
+                                  validate_sets, verify)
 from ._common import resolve_group
 
 MAX_NAME = 60
-# templatePresetId values whose stored weights are the real, explicit loads (lb: -1, kg: 1).
-# Any other preset is a Speediance preset/RM load whose stored weights can't be rebuilt safely.
+# templatePresetId values whose stored weights are the real, explicit loads: -1 is the app's
+# "Customize" mode, and 0/1 are what older writes of this server sent. Any other preset is a
+# Speediance preset/RM load whose stored weights can't be rebuilt safely.
 EXPLICIT_PRESETS = (-1, 0, 1)
 
 
@@ -53,7 +55,12 @@ def list_my_workouts(app) -> dict:
 
 def get_workout(app, code: str) -> dict:
     """A template's full prescription: exercises in order, each set's reps (or seconds), weight,
-    Vita level, side and rest. Weights are in displayUnit."""
+    Vita level, side, rest and mode ("standard", "chain" or "eccentric"; an unknown code stays a
+    number). Weights are in displayUnit. The chain/eccentric overload isn't stored — the user dials
+    it in on the machine. After a session Speediance rewrites the template to what was actually run,
+    modes included. presetId -1 (presetName "Customize") is where the machine runs these weights; a
+    positive presetId is an app preset (Gain Muscle, Stamina, Strength), where the machine sets the
+    load from the preset and the user's 1RM, so the stored weights are not what it runs."""
     row = _row_by_code(app, code)
     detail = app.api.template(row["code"])
     if not detail:
@@ -65,6 +72,8 @@ def get_workout(app, code: str) -> dict:
         if raw:
             exercise["kind"] = summarize_exercise(raw)["kind"]
             exercise["sets"] = sets_for_kind(exercise["kind"], exercise["sets"])
+        for s in exercise["sets"]:
+            s["mode"] = mode_name(s["mode"])
     return {**workout, "displayUnit": app.api.unit}
 
 
@@ -75,28 +84,61 @@ def _as_int(value, field: str, number: int) -> int:
         raise ToolError(f"exercises[{number}].{field} must be a whole number.") from None
 
 
+def _completion_csv(value, number: int) -> str | None:
+    """An exercise's optional `selectCompletionMethod`, as get_workout returns it: a CSV of whole
+    numbers, one per set. Anything else is refused rather than sent to Speediance."""
+    if value is None or value == "":
+        return None
+    parts = [p.strip() for p in str(value).split(",")]
+    if isinstance(value, bool) or not all(p.isdigit() for p in parts):
+        raise ToolError(f"exercises[{number}].selectCompletionMethod must be a comma-separated list of "
+                        "whole numbers, as get_workout returns it.")
+    return ",".join(parts)
+
+
 def _resolve_specs(app, exercises) -> list[dict]:
     if not isinstance(exercises, list) or not exercises:
         raise ToolError("exercises must be a non-empty list.")
     raw_by_id = {raw.get("id"): raw for raw in app.api.library()}
+    by_variant = None
     specs = []
     for number, exercise in enumerate(exercises, 1):
         if not isinstance(exercise, dict):
             raise ToolError(f"exercises[{number}] must be an object.")
         raw_group_id = exercise.get("group_id") or exercise.get("groupId") or 0
         group_id = _as_int(raw_group_id, "group_id", number)
+        # An `actionLibraryId` (as get_workout returns it) pins the exact variant, so a
+        # get_workout -> edit -> update_workout round trip keeps every movement it doesn't touch.
+        # Without it the group's first variant is used, which can differ from the one stored, and
+        # a name lookup can land on a different exercise with the same title.
+        raw_variant = exercise.get("actionLibraryId") or exercise.get("action_library_id")
+        pinned = None
+        if raw_variant:
+            pinned = _as_int(raw_variant, "actionLibraryId", number)
+            by_variant = by_variant if by_variant is not None else _by_variant(app)
+            owner = by_variant.get(pinned)
+            if owner is None:
+                raise ToolError(f"exercises[{number}].actionLibraryId {pinned} isn't in the exercise library.")
+            if group_id and group_id != owner.get("id"):
+                raise ToolError(f"exercises[{number}]: actionLibraryId {pinned} belongs to group_id "
+                                f"{owner.get('id')}, not {group_id}.")
+            group_id = owner.get("id")
         item = resolve_group(app, str(exercise.get("name") or ""), group_id)
-        vid = variant_id(raw_by_id.get(item["groupId"]) or {})
+        vid = pinned if pinned is not None else variant_id(raw_by_id.get(item["groupId"]) or {})
         if vid is None:
             raise ToolError(f"{item['name']} has no playable variant in the library.")
+        completion = _completion_csv(exercise.get("selectCompletionMethod"), number)
         raw_rest = exercise.get("rest_seconds")
         rest_seconds = 60 if raw_rest is None else _as_int(raw_rest, "rest_seconds", number)
         try:
-            sets = validate_sets(item["kind"], exercise.get("sets"), rest_seconds)
+            sets = validate_sets(item["kind"], exercise.get("sets"), rest_seconds, unit=app.api.unit)
         except ValueError as exc:
             raise ToolError(f"{item['name']}: {exc}.") from None
-        specs.append({"groupId": item["groupId"], "variantId": vid, "name": item["name"], "kind": item["kind"],
-                      "unilateral": item["unilateral"], "sets": sets})
+        spec = {"groupId": item["groupId"], "variantId": vid, "name": item["name"], "kind": item["kind"],
+                "unilateral": item["unilateral"], "sets": sets}
+        if completion is not None:
+            spec["selectCompletionMethod"] = completion
+        specs.append(spec)
     return specs
 
 
@@ -125,7 +167,6 @@ def _specs_from_stored(app, detail: dict) -> list[dict]:
                             "pass the full exercises list instead.") from None
         specs.append({"groupId": item["groupId"], "variantId": exercise["actionLibraryId"], "name": item["name"],
                       "kind": item["kind"], "unilateral": item["unilateral"], "sets": validated,
-                      "sportMode": exercise.get("sportMode"),
                       "selectCompletionMethod": exercise.get("selectCompletionMethod")})
     return specs
 
@@ -177,8 +218,15 @@ def create_workout(app, name: str, exercises: list[dict]) -> dict:
     """Create a custom workout template. `exercises` is an ordered list of
     {"name": "..." or "group_id": N, "sets": [...], "rest_seconds": 60}. Sets by movement kind:
     reps -> {"reps": 10, "weight": 50}; timed -> {"seconds": 45}; Vita (level) -> {"seconds": 30, "level": 12}.
-    Optional per set: "side" 1=left / 2=right (unilateral moves alternate automatically), "rest".
-    Weights are in displayUnit. The template is read back after saving; verified:false means Speediance
+    Optional per set: "side" 1=left / 2=right (unilateral moves alternate automatically), "rest",
+    "mode" "standard" (default) / "chain" / "eccentric". The chain or eccentric overload amount can't
+    be set through the API or stored in the template — tell the user to dial it in on the machine.
+    Optional per exercise: "actionLibraryId" pins the exact exercise variant, and "selectCompletionMethod"
+    keeps the stored completion setting — pass both back unchanged from get_workout when editing.
+    Weights are in displayUnit, and the template is saved in the app's "Customize" mode, so the
+    machine runs exactly these weights and modes. On a kg account a load is a 0.5 kg step below 10 kg
+    and whole kg from 10 kg up to 100: above 10 kg templates can't hold half kilos, so round and tell
+    the user they can fine-tune on the machine. The template is read back after saving; verified:false means Speediance
     stored something different — tell the user. Never program a ⊘avoided movement unless asked by name.
     The reply carries the user's hardConstraints and legacyUnreviewed facts when there are any.
     Re-check these against the workout before telling the user it's done."""
@@ -203,14 +251,18 @@ def create_workout(app, name: str, exercises: list[dict]) -> dict:
 def update_workout(app, template_id: str | int, name: str | None = None, exercises: list[dict] | None = None) -> dict:
     """Edit a template in place (an edit never uses a new slot). `template_id` is its `code` (preferred)
     or numeric id. Omitted fields keep their current value; `exercises`, when given, replaces the whole
-    list (same format as create_workout) — start from get_workout. Verified by read-back.
+    list (same format as create_workout) — start from get_workout, and keep each exercise's
+    `actionLibraryId` and `selectCompletionMethod` so the movements you don't change stay exactly as
+    stored (by name alone, a movement can resolve to a different variant). Movements you leave unchanged
+    keep any app counterweight setting; changed ones lose it (listed in counterweightDropped — tell the
+    user). Verified by read-back.
     The reply carries the user's hardConstraints and legacyUnreviewed facts when there are any.
     Re-check these against the workout before telling the user it's done."""
     row = _row_by_code(app, template_id)
+    detail = app.api.template(row["code"])
+    if not detail:
+        raise ToolError(f"Speediance returned no detail for template {template_id!r}.")
     if exercises is None:
-        detail = app.api.template(row["code"])
-        if not detail:
-            raise ToolError(f"Speediance returned no detail for template {template_id!r}.")
         specs = _specs_from_stored(app, detail)
     else:
         specs = _resolve_specs(app, exercises)
@@ -222,6 +274,7 @@ def update_workout(app, template_id: str | int, name: str | None = None, exercis
     # 2026-09-27), so a duplicate shows up as a new CODE, not a new id.
     before_codes = {r.get("code") for r in app.api.templates()}
     body = build_template(new_name, specs, unit=app.api.unit, device_type=app.api.device_type, template_id=row["id"])
+    dropped = carry_unmodelled(body, detail)
     app.api.save_template(body)
     rows_after = app.api.templates()
     matching = next((r for r in rows_after if r.get("code") == row["code"]), None)
@@ -241,6 +294,10 @@ def update_workout(app, template_id: str | int, name: str | None = None, exercis
     result_row = {"id": matching.get("id") if matching else row["id"], "code": row["code"],
                   "name": matching.get("name") if matching else None}
     out = {**_verified(app, body, result_row), **avoided, **_fact_guard(app)}
+    if dropped:
+        out["counterweightDropped"] = dropped
+        out["counterweightNote"] = ("These movements had an app counterweight/preset setting and their sets were "
+                                    "changed, so it was cleared; the new weights are what's saved. Tell the user.")
     if problems:
         out["verified"] = False
         out["mismatches"] = problems + out.get("mismatches", [])

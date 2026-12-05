@@ -7,6 +7,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from ..speediance import offmachine as offmachine_adapt
 from ..speediance.muscles import attribute, muscle_index, ratios, untrained
 from ..speediance.parsing import epley, round_half
+from .health import recovery_block
 from ._common import is_health_import, other_activity, record_summary, resolve_group, session_exercises
 
 MAX_SESSIONS_SCANNED = 10
@@ -50,7 +51,9 @@ def get_athlete_snapshot(app, days: int = 14) -> dict:
     Check memory.facts.constraints.hard before building any workout and respect it; raise any
     memory.facts.conflicts with the user rather than picking one. memory.facts.legacyUnreviewed holds old
     free-form facts not yet curated: they may still bind — treat injury ones as hard constraints until
-    curated, and curate them promptly with the user."""
+    curated, and curate them promptly with the user. `recovery` is today's readiness (training status,
+    last night's sleep, Wellness Monitor vs the user's own baseline, fatigued muscles) — the same as
+    get_recovery without the 7-night trends."""
     days = max(1, min(int(days), 365))
     sessions, others = _window(app, days)
     profile = app.api.profile()
@@ -78,6 +81,7 @@ def get_athlete_snapshot(app, days: int = 14) -> dict:
         },
         "history": [record_summary(r) for r in sessions],
         "otherActivities": [{"date": str(r.get("startTime", ""))[:10], **other_activity(r)} for r in others],
+        "recovery": recovery_block(app, trend=False),
     }
 
 
@@ -122,7 +126,8 @@ def _movements(app, record: dict) -> dict:
         out[exercise["groupId"] or exercise["name"]] = {
             "name": exercise["name"], "topWeight": exercise["topWeight"],
             "reps": sum(r or 0 for r in exercise["reps"]), "volume": exercise["volume"],
-            "sets": exercise["sets"], "skippedSets": exercise["skippedSets"]}
+            "sets": exercise["sets"], "skippedSets": exercise["skippedSets"],
+            "personalBests": exercise.get("personalBests", [])}
     return out
 
 
@@ -132,6 +137,7 @@ def _delta(current, previous):
 
 def compare_sessions(app, training_id: int, previous_training_id: int = 0) -> dict:
     """Compare a session with an earlier one, per movement: top weight, total reps and volume deltas.
+    Each side lists personalBests, Speediance's own flags as of that session (see get_session_detail).
     previous_training_id=0 picks the most recent earlier session that shares a movement."""
     current = app.api.find_session(training_id)
     current_moves = _movements(app, current)

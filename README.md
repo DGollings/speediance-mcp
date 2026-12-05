@@ -75,9 +75,25 @@ real training:
 - `get_muscle_balance` includes it, and reports `offMachineDays` / `offMachineSets` separately — it's
   training, but not a session the machine recorded.
 - `get_session_detail` on a manual session serves those exercises and says where they came from.
+- Personal bests in `get_session_detail` are Speediance's own flags (`personalBests`: weight / volume / 1RM), not ones this server computes. Off-machine exercises never carry them.
 - Movements resolve to the library by name, which is what makes them attributable to muscles. One that
   Speediance doesn't stock is still logged and reported as unmatched rather than refused.
 - Single-arm sets keep their side and aren't counted as both; bodyweight work is recorded, not rejected.
+
+## Recovery and health
+
+> *"Am I recovered enough for legs today?"*
+
+`get_recovery` reads what the Speediance app's Health tab shows: its physical-condition model (fitness,
+fatigue and their ratio, the acute:chronic workload ratio), last night's sleep with deep/core/REM/awake
+against the app's healthy ranges, the Wellness Monitor (HRV, resting heart rate, blood oxygen, respiratory
+rate and skin temperature, each against **your own** baseline band), and how fatigued each muscle is from
+recent training. `get_athlete_snapshot` carries the same readout, so planning sees it without an extra call,
+and `get_readiness_trend` gives the day-by-day view.
+
+Most of this is your phone's health data (Apple Health or Health Connect) relayed through Speediance, so it
+needs a watch or ring syncing sleep and HRV to the phone, and health sharing turned on in the Speediance app.
+Without one, those sections come back empty and `feeds` says so.
 
 ## Install
 
@@ -135,6 +151,11 @@ aren't documented by Speediance), and a future Speediance update could change th
 
 Use `--region EU` if your account is on Speediance's EU servers, and `--device-type 2` for a Gym Pal.
 Login also downloads the exercise library (about 30 seconds, once a day at most).
+
+Exercise and workout names come back in your system locale's language when Speediance carries it
+(English, German, French, Spanish, Italian or Korean), and in English otherwise. Pick one explicitly
+with `--language de` at login, or set `SPEEDIANCE_LANGUAGE`. Without any language the Speediance API
+answers in Chinese, which is why this is always sent.
 
 `speediance-mcp status` shows who you're signed in as; `speediance-mcp logout` signs out and deletes the
 stored credentials.
@@ -300,12 +321,15 @@ data dir; `create_workout` and `update_workout` flag any avoided exercise they w
 |---|---|
 | `check_connection` | Verify the Speediance login is live |
 | `get_calendar` | A month's scheduled and completed sessions |
-| `get_session_detail` | One session's per-exercise log — sets, reps, weights; rowing pace/power; guided-cardio intervals |
+| `get_session_detail` | One session's per-exercise log — sets, reps, weights; rowing pace/power; guided-cardio intervals; Speediance's own personal-best flags (weight / volume / 1RM) per exercise |
 | `get_heart_rate` | A watch-paired session's heart-rate curve and summary |
 | `get_training_stats` | Totals between two dates |
-| `get_athlete_snapshot` | Profile, coaching memory and recent sessions in one call |
+| `get_athlete_snapshot` | Profile, coaching memory, recent sessions and today's recovery in one call |
 | `get_strength_profile` | Estimated 1RM per recently trained movement |
 | `get_muscle_balance` | Which muscles the recent work loaded, push:pull and upper:lower, and what's been missed |
+| `get_recovery` | Today's readiness: training status and load ratio, last night's sleep and stages, HRV / resting HR / SpO2 / respiratory rate / skin temperature against your own baseline, and per-muscle fatigue |
+| `get_readiness_trend` | Training status and sleep day by day, up to 14 days |
+| `get_body_metrics` | Latest weight, body fat, BMI, lean mass and FFMI, plus cardio fitness, strength score and body age |
 | `compare_sessions` | A session versus the previous one, per movement |
 | `suggest_load` | A working weight for a rep target, with its reasoning |
 | `list_exercises` | Search the exercise library (body part, equipment, what you own) |
@@ -318,9 +342,9 @@ data dir; `create_workout` and `update_workout` flag any avoided exercise they w
 | `create_workout` | Create a workout (verified by reading it back) |
 | `update_workout` | Edit a workout in place |
 | `delete_workout` | Delete a workout |
-| `schedule_workout` | Put a workout on a day |
-| `unschedule_workout` | Take a workout off a day |
-| `browse_programs` | Speediance's official programs |
+| `schedule_workout` | Put a workout, or one of Speediance's official courses, on a day |
+| `unschedule_workout` | Take a workout or course off a day |
+| `browse_programs` | Speediance's official programs and courses, with the course codes to schedule them |
 | `get_preferences` | The coaching memory |
 | `set_preferences` | Goal, training days, session length, load anchors, owned and unusable equipment |
 | `remember_fact` | Save one curated fact: a hard/soft constraint, preference, goal or observation (max 600 characters; near-duplicates are refused; `supersedes` replaces older facts) |
@@ -336,12 +360,14 @@ data dir; `create_workout` and `update_workout` flag any avoided exercise they w
 `get_session_detail`, `get_exercise_history`, `get_athlete_snapshot`, `get_strength_profile`, `list_exercises`,
 `mark_exercise`, `list_my_workouts`, `get_workout`, `create_workout`, `update_workout`, `delete_workout`,
 `schedule_workout`, `suggest_load`, `get_preferences`, `set_preferences`, `remember_fact` and `forget_fact`.
-The other 13 are new: `get_heart_rate`, `get_training_stats`, `compare_sessions`, `get_exercise`,
+The other 16 are new: `get_heart_rate`, `get_training_stats`, `compare_sessions`, `get_exercise`,
 `list_accessories`, `unschedule_workout`, `browse_programs`, `list_facts`, `import_facts`,
-`get_muscle_balance`, `log_off_machine_workout`, `get_off_machine_log` and `delete_off_machine_day`.
+`get_muscle_balance`, `log_off_machine_workout`, `get_off_machine_log`, `delete_off_machine_day`,
+`get_recovery`, `get_readiness_trend` and `get_body_metrics`.
 `set_preferences`,
 `suggest_load` and `create_workout` take simpler inputs: typed preference fields instead of one JSON blob, and
-no Dynamic Weight modes or RM presets yet. `remember_fact` and `forget_fact` differ from GM Manager's (see
+no RM presets yet (per-set standard, chain and eccentric modes are supported; the overload is dialled in on
+the machine). `remember_fact` and `forget_fact` differ from GM Manager's (see
 below).
 
 **Coaching facts** are curated rather than free text. Each fact has a `kind` — a `constraint` (with `severity`

@@ -11,11 +11,13 @@ from typing import Any, Callable
 
 from .client import NotFound, Rejected, SpeedianceClient, SpeedianceError, WrongNamespace
 from .routes import FREE_INTERVALS_ROUTE, SUMMARY_ROUTES, detail_path, routes_to_try
+from .writes import wire_body
 
 HISTORY_START = "2020-01-01"
 HISTORY_TTL = 600.0
 LIBRARY_TTL = 24 * 3600.0
 LIBRARY_BATCH = 50
+COURSE_PAGE = 100  # the course page answers a server error at 500
 STATS_PAGE = 50
 
 
@@ -32,6 +34,7 @@ class SpeedianceAPI:
         self._clock = clock
         self._history_cache: tuple[float, dict[int, dict]] | None = None
         self._accessories: list[dict] | None = None
+        self._courses: tuple[float, list[dict]] | None = None
         self._lock = threading.Lock()
         self._library_lock = threading.Lock()
 
@@ -136,6 +139,45 @@ class SpeedianceAPI:
             page += 1
         return out[:max_weeks]
 
+    # --- recovery and health ---------------------------------------------------
+    # Read-only routes behind the app's Health tab, verified live 2026-09-30. Day-scoped routes
+    # take `dateStr` (YYYY-MM-DD): `date`, `day` and a timestamp all answer code 10. Most of this
+    # is the phone's health data (Apple Health / Health Connect) relayed through Speediance, so it
+    # is empty without a paired wearable.
+    def physical_condition(self, date: str) -> dict:
+        return self.client.get("/api/mobile/userHealth/physicalCondition/detailByDate",
+                               params={"dateStr": date}) or {}
+
+    def sleep(self, date: str) -> dict:
+        """The night that ENDED on `date`."""
+        return self.client.get("/api/mobile/userHealth/sleep", params={"dateStr": date}) or {}
+
+    def sleep_standard(self) -> dict:
+        return self.client.get("/api/mobile/userHealth/sleepStandard") or {}
+
+    def wellness_full_day(self) -> dict:
+        """Latest full-day reading per Wellness Monitor indicator, with the user's own baseline band."""
+        return self.client.get("/api/mobile/userHealth/monitor/detail") or {}
+
+    def wellness_overnight(self) -> dict:
+        """Overnight readings per Wellness Monitor indicator: the 7-night trend the phone app shows."""
+        return self.client.get("/api/mobile/userHealth/monitor/index") or {}
+
+    def muscle_fatigue(self) -> list:
+        return self.client.get("/api/app/userDataStat/trainingMuscleDetail") or []
+
+    def part_fatigue(self) -> list:
+        return self.client.get("/api/app/userDataStat/trainingPartFatigueInfo") or []
+
+    def body_metrics(self) -> dict:
+        return self.client.get("/api/mobile/userHealth/newIndex/healthData") or {}
+
+    def health_scores(self) -> dict:
+        return self.client.get("/api/mobile/userHealth/newIndex/healthScore") or {}
+
+    def home_indicators(self) -> dict:
+        return self.client.get("/api/mobile/homePageInfo/topIndicatorVal") or {}
+
     # --- templates and calendar ----------------------------------------------
     def templates(self) -> list[dict]:
         return self.client.get("/api/app/v4/customTrainingTemplate/appPage",
@@ -145,7 +187,8 @@ class SpeedianceAPI:
         return self.client.get("/api/app/v3/customTrainingTemplate/detailByCode", params={"code": code})
 
     def save_template(self, body: dict) -> Any:
-        return self.client.post("/api/app/v2/customTrainingTemplate", body)
+        """Save a build_template body, which is in the display unit; wire_body converts it."""
+        return self.client.post("/api/app/v2/customTrainingTemplate", wire_body(body, self.unit))
 
     def delete_template(self, template_id) -> None:
         self.client.delete("/api/app/customTrainingTemplate", params={"ids": int(template_id)})
@@ -153,6 +196,12 @@ class SpeedianceAPI:
     def reserve(self, date: str, code: str, status: int) -> Any:
         return self.client.post("/api/app/templateReservation", {
             "status": int(status), "deviceType": self.device_type, "thatDay": date, "templateCode": code})
+
+    def reserve_course(self, date: str, code: str, status: int) -> Any:
+        """Book (1) or remove (0) an official course by its `code`. Verified live 2026-09-30: `data`
+        is true, and the booking shows in the month calendar as type 1 with courseReservationId."""
+        return self.client.post("/api/app/courseReservation", {
+            "status": int(status), "deviceType": self.device_type, "thatDay": date, "courseCode": code})
 
     # --- exercise library ----------------------------------------------------
     def accessories(self) -> list[dict]:
@@ -169,7 +218,8 @@ class SpeedianceAPI:
 
     def library(self, force: bool = False) -> list[dict]:
         """The raw exercise catalog, cached on disk for 24 hours (~1,000 movements)."""
-        path = self.cache_dir / f"library-{self.client.region}-{self.device_type}.json"
+        # Names are in the client's language, so a language change must not reuse the old cache.
+        path = self.cache_dir / f"library-{self.client.region}-{self.device_type}-{self.client.language}.json"
         if not force:
             cached = self._cached_library(path)
             if cached is not None:
@@ -223,3 +273,21 @@ class SpeedianceAPI:
 
     def program(self, program_id) -> dict:
         return self.client.get(f"/api/app/exclusivePlan/{int(program_id)}") or {}
+
+    def courses(self) -> list[dict]:
+        """Official single courses for this device (~500), cached for 24 hours. `deviceTypes` (plural)
+        is the filter that works; `deviceType` is ignored and returns every device's courses."""
+        cached = self._courses
+        if cached and self._clock() - cached[0] < LIBRARY_TTL:
+            return cached[1]
+        out: list[dict] = []
+        page = 1
+        while True:
+            rows = self.client.get("/api/app/v2/course/page", params={
+                "pageNo": page, "pageSize": COURSE_PAGE, "deviceTypes": self.device_type}) or []
+            out.extend(r for r in rows if isinstance(r, dict))
+            if len(rows) < COURSE_PAGE:
+                break
+            page += 1
+        self._courses = (self._clock(), out)
+        return out

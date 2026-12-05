@@ -59,15 +59,17 @@ def _heart(value) -> float | None:
 def set_load(detail: dict, side: int | None) -> float | None:
     """The resistance of one set: side arrays first, `weights` only as a fallback.
 
-    A pinned side (1/2) is a unilateral set: that side's array max, alone. Otherwise, when both
-    cables are populated, both carry the load, so the set's resistance is max(left) + max(right) —
-    never zip the two arrays by index, they're independent ragged telemetry series.
+    When both cables are populated, both carry the load, so the set's resistance is
+    max(left) + max(right) — never zip the two arrays by index, they're independent ragged
+    telemetry series. That holds even on a pinned-side (1/2) set: a unilateral barbell movement
+    (Barbell Split Squat) is "left leg" or "right leg" but the bar hangs from both cables. A
+    genuine single-cable unilateral set populates only its own side, so it takes that side's max.
     """
     left = nums(detail.get("leftWeights"))
     right = nums(detail.get("rightWeights"))
-    if side == 1 and left:
+    if side == 1 and left and not right:
         return max(left)
-    if side == 2 and right:
+    if side == 2 and right and not left:
         return max(right)
     if left and right:
         return max(left) + max(right)
@@ -107,7 +109,18 @@ def _list_set(kind: str, raw: dict, index: int) -> dict:
     return entry
 
 
-def _exercise(name, group_id, kind: str, entries: list[dict]) -> dict:
+# Speediance's own personal-best flags, one 0/1 per exercise on the custom-template route
+# (cttTrainingInfoDetail), verified live. Never seen on freeTraining or freeTrainingDetail
+# payloads, and never per set. Course and AI routes are unverified.
+PB_FLAGS = (("maxWeightPr", "weight"), ("totalCapacityPr", "volume"), ("oneRepMaxPr", "1RM"))
+
+
+def personal_bests(raw: dict) -> list[str]:
+    """The kinds of personal best Speediance flagged on one exercise, [] when none or absent."""
+    return [kind for key, kind in PB_FLAGS if _num(raw.get(key))]
+
+
+def _exercise(name, group_id, kind: str, entries: list[dict], pbs: list[str] | None = None) -> dict:
     worked = [e for e in entries if not e["skipped"]]
     for number, entry in enumerate(worked, 1):
         entry["setIndex"] = number
@@ -127,6 +140,7 @@ def _exercise(name, group_id, kind: str, entries: list[dict]) -> dict:
         "volume": round(volume, 1),
         "avgLoad": round(sum(weights) / len(weights), 1) if weights else None,
         "avgLoadEstimated": False,
+        "personalBests": pbs or [],
     }
 
 
@@ -139,7 +153,8 @@ def parse_list_exercises(payload) -> list[dict]:
         kind = kind_of(raw)
         entries = [_list_set(kind, s, i) for i, s in enumerate(raw.get("finishedReps") or [], 1)
                    if isinstance(s, dict)]
-        out.append(_exercise(raw.get("actionLibraryName"), raw.get("actionLibraryGroupId"), kind, entries))
+        out.append(_exercise(raw.get("actionLibraryName"), raw.get("actionLibraryGroupId"), kind, entries,
+                              personal_bests(raw)))
     return out
 
 
