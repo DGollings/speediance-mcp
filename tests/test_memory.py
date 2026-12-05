@@ -105,3 +105,22 @@ class TestMemory(unittest.TestCase):
             mem = Memory(self.path.parent / "timeout.db", now=lambda: self.clock["now"])
             self.addCleanup(mem.close)
             self.assertEqual(connect.call_args.kwargs.get("timeout"), 5)
+
+
+class TestOneRepMaxes(unittest.TestCase):
+    def test_merge_date_and_remove(self):
+        import datetime as dt
+        import tempfile
+        from pathlib import Path
+        from speediance_mcp.memory import Memory
+        with tempfile.TemporaryDirectory() as tmp:
+            memory = Memory(Path(tmp) / "memory.db")
+            memory.set_preferences(one_rep_maxes={"57": {"weight": 124, "date": "2026-12-04"}, "116": 67})
+            memory.set_preferences(one_rep_maxes={"536": 37, "116": None})
+            got = memory.preferences()["one_rep_maxes"]
+            self.assertEqual(set(got), {"57", "536"})
+            self.assertEqual(got["57"], {"weight": 124.0, "date": "2026-12-04"})
+            self.assertEqual(got["536"]["date"], dt.date.today().isoformat())
+            for bad in ({"x": 50}, {"57": "heavy"}, {"57": {"weight": 50, "date": "yesterday"}}, {"57": 5000}, [1]):
+                with self.assertRaises(ValueError):
+                    memory.set_preferences(one_rep_maxes=bad)

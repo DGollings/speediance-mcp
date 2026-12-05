@@ -216,8 +216,10 @@ def _latest_top_set(app, group_id: int) -> dict | None:
 
 
 def suggest_load(app, reps: int, exercise: str = "", groupId: int = 0, rir: int = 2) -> dict:
-    """Suggest a working weight for `reps` reps leaving `rir` reps in reserve, from the movement's most
-    recent best set (Epley estimate), falling back to the user's saved load anchor. Reports its basis."""
+    """Suggest a working weight for `reps` reps leaving `rir` reps in reserve, from an Epley 1RM: the
+    movement's most recent best set, or the user's saved 1RM (set_preferences(one_rep_maxes), e.g. the
+    machine's Strength Assessment) when that is newer. Falls back to the saved load anchor. Reports its
+    basis, and the other figure when both exist."""
     if not 1 <= int(reps) <= 30:
         raise ToolError("reps must be between 1 and 30.")
     if not 0 <= int(rir) <= 5:
@@ -232,15 +234,32 @@ def suggest_load(app, reps: int, exercise: str = "", groupId: int = 0, rir: int 
     if item["kind"] != "reps":
         return {**out, "suggestedWeight": None, "note": "This movement is timed or level-based, so there's no weight to suggest."}
     basis = _latest_top_set(app, gid)
+    known = app.memory.preferences()["one_rep_maxes"].get(str(gid))
+    divisor = 1 + (int(reps) + int(rir)) / 30.0
+    history = None
     if basis:
         estimate = epley(basis["weight"], basis["reps"])
-        target = round_half(estimate / (1 + (int(reps) + int(rir)) / 30.0))
-        return {**out, "suggestedWeight": target, "basis": {**basis, "estimated1RM": round(estimate, 1)},
-                "method": "Epley 1RM from the most recent best set, solved for reps + rir."}
+        history = {**basis, "estimated1RM": round(estimate, 1)}
+    saved = {"oneRepMax": known["weight"], "date": known["date"], "source": "saved 1RM"} if known else None
+    # The newer figure wins: a fresh assessment beats light intro sessions before it, and training
+    # logged since beats an assessment that's going stale. Same day goes to the logged session.
+    if saved and (not history or saved["date"] > history["date"]):
+        result = {**out, "suggestedWeight": round_half(known["weight"] / divisor), "basis": saved,
+                  "method": "Saved 1RM, solved for reps + rir with Epley."}
+        if history:
+            result["olderHistory"] = history
+        return result
+    if history:
+        result = {**out, "suggestedWeight": round_half(history["estimated1RM"] / divisor), "basis": history,
+                  "method": "Epley 1RM from the most recent best set, solved for reps + rir."}
+        if saved:
+            result["olderSaved1RM"] = saved
+        return result
     if anchor is not None:
         return {**out, "suggestedWeight": anchor, "basis": None, "note": "No logged sets found; using the saved load anchor."}
     return {**out, "suggestedWeight": None, "basis": None,
-            "note": "No history or load anchor for this movement yet. Start light, or save an anchor with "
+            "note": "No history, 1RM or load anchor for this movement yet. Start light, or save a known 1RM "
+                    "with set_preferences(one_rep_maxes={group_id: weight}) or a working weight with "
                     "set_preferences(load_anchors={group_id: weight})."}
 
 

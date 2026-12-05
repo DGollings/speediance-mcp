@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from mcp.server.mcpserver.exceptions import ToolError
 
-from ..library import accessory_names, filter_exercises, summarize_exercise
+from ..library import accessory_names, equipment_key, filter_exercises, summarize_exercise
 from ..speediance.client import NotFound
 from ._common import AmbiguousExercise, library_items, resolve_group
 
@@ -73,8 +73,8 @@ def list_accessories(app) -> dict:
     """Speediance's accessory catalog (bars, handles, rope, benches, AeroRow...), deduplicated by name,
     each flagged `owned` and `usable`. Save what the user owns with set_preferences(owned_equipment=[names])."""
     preferences = app.memory.preferences()
-    owned = {o.lower() for o in preferences["owned_equipment"]}
-    unusable = {u.lower() for u in preferences["unusable_equipment"]}
+    owned = {equipment_key(o) for o in preferences["owned_equipment"]}
+    unusable = {equipment_key(u) for u in preferences["unusable_equipment"]}
     by_name: dict[str, dict] = {}
     for item in app.api.accessories():
         name = str(item.get("name", "")).strip()
@@ -83,7 +83,7 @@ def list_accessories(app) -> dict:
         entry = by_name.setdefault(name.lower(), {"name": name, "ids": [],
                                                   "type": "furniture" if item.get("type") == 1 else "attachment"})
         entry["ids"].append(item.get("id"))
-    rows = [{**e, "owned": e["name"].lower() in owned, "usable": e["name"].lower() not in unusable}
+    rows = [{**e, "owned": equipment_key(e["name"]) in owned, "usable": equipment_key(e["name"]) not in unusable}
             for e in sorted(by_name.values(), key=lambda e: e["name"].lower())]
     return {"accessories": rows,
             "hint": "Save owned items with set_preferences(owned_equipment=[names]); "

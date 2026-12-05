@@ -42,6 +42,11 @@ class TestLibrary(unittest.TestCase):
         self.assertEqual([r["groupId"] for r in library.filter_exercises(ITEMS, muscle="biceps")], [294])
         owned = library.filter_exercises(ITEMS, owned=["barbell"], owned_only=True)
         self.assertEqual(sorted(r["groupId"] for r in owned), [294, 321, 424])
+        # The catalog's newer "Barbell Bar" is the same bar the library lists as "Barbell".
+        owned = library.filter_exercises(ITEMS, owned=["Barbell Bar"], owned_only=True)
+        self.assertEqual(sorted(r["groupId"] for r in owned), [294, 321, 424])
+        unusable = library.filter_exercises(ITEMS, unusable=["Barbell Bar"])
+        self.assertFalse(any("Barbell" in r["equipment"] for r in unusable))
         self.assertEqual(library.filter_exercises(ITEMS, marks=marks)[0]["groupId"], 294)  # preferred first
         self.assertEqual(len(library.filter_exercises(ITEMS, limit=2)), 2)
         self.assertEqual([r["groupId"] for r in library.filter_exercises(ITEMS, kind="level")], [700])

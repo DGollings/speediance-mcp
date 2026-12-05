@@ -110,6 +110,23 @@ class TestStrength(unittest.TestCase):
         self.assertEqual(got["basis"]["date"], "2026-08-29")
         self.assertEqual((got["basis"]["weight"], got["basis"]["reps"]), (50.0, 8))
 
+    def test_a_newer_saved_1rm_beats_older_history(self):
+        # History's best row set is 50 x 8 on 2026-08-29 (Epley 63.3); an assessment after it wins.
+        app, _ = make_app(self)
+        app.memory.set_preferences(one_rep_maxes={"321": {"weight": 103, "date": "2026-12-04"}})
+        got = coaching.suggest_load(app, reps=10, rir=2, groupId=321)
+        self.assertEqual(got["basis"], {"oneRepMax": 103.0, "date": "2026-12-04", "source": "saved 1RM"})
+        self.assertEqual(got["suggestedWeight"], 73.5)  # 103 / (1 + 12/30)
+        self.assertEqual(got["olderHistory"]["estimated1RM"], 63.3)
+
+    def test_history_newer_than_a_saved_1rm_wins(self):
+        app, _ = make_app(self)
+        app.memory.set_preferences(one_rep_maxes={"321": {"weight": 103, "date": "2026-08-01"}})
+        got = coaching.suggest_load(app, reps=8, groupId=321)
+        self.assertEqual(got["suggestedWeight"], 47.5)
+        self.assertEqual(got["basis"]["date"], "2026-08-29")
+        self.assertEqual(got["olderSaved1RM"]["oneRepMax"], 103.0)
+
     def test_suggest_load_timed_and_ambiguous_and_validation(self):
         app, _ = make_app(self)
         self.assertIsNone(coaching.suggest_load(app, reps=10, groupId=900)["suggestedWeight"])
@@ -131,3 +148,7 @@ class TestEmptyAccount(unittest.TestCase):
         self.assertIn("No history", got["note"])
         app.memory.set_preferences(load_anchors={"321": 40})
         self.assertEqual(coaching.suggest_load(app, reps=8, groupId=321)["suggestedWeight"], 40.0)
+        # A saved 1RM is used before the anchor, and solved for the reps asked.
+        app.memory.set_preferences(one_rep_maxes={"321": 60})
+        got = coaching.suggest_load(app, reps=10, rir=2, groupId=321)
+        self.assertEqual((got["suggestedWeight"], got["basis"]["source"]), (43.0, "saved 1RM"))

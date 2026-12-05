@@ -27,16 +27,20 @@ def get_preferences(app) -> dict:
 
 def set_preferences(app, goal: str | None = None, training_days: list[str] | None = None,
                     session_minutes: int | None = None, load_anchors: dict[str, float | None] | None = None,
+                    one_rep_maxes: dict[str, float | dict | None] | None = None,
                     owned_equipment: list[str] | None = None,
                     unusable_equipment: list[str] | None = None) -> dict:
     """Update structured preferences (only the fields given change). load_anchors maps group_id -> a
     known working weight in displayUnit and is MERGED into the saved anchors (other anchors are kept);
-    a weight of null or 0 removes that anchor. owned_equipment is a list of accessory names from
+    a weight of null or 0 removes that anchor. one_rep_maxes maps group_id -> a known 1RM in displayUnit
+    (a number, dated today, or {"weight": w, "date": "YYYY-MM-DD"}) — e.g. the machine's Strength
+    Assessment — and is merged the same way; suggest_load uses it. Never put a 1RM in load_anchors:
+    an anchor is a working weight and is suggested as-is. owned_equipment is a list of accessory names from
     list_accessories (it replaces the saved list). unusable_equipment names gear the user OWNS but
     cannot use (an injury, a bench they can't lie on): movements needing it are hidden from
     list_exercises and must never be planned. Free-text facts go in remember_fact instead."""
     fields = {"goal": goal, "training_days": training_days, "session_minutes": session_minutes,
-              "load_anchors": load_anchors, "owned_equipment": owned_equipment,
+              "load_anchors": load_anchors, "one_rep_maxes": one_rep_maxes, "owned_equipment": owned_equipment,
               "unusable_equipment": unusable_equipment}
     try:
         return {"preferences": app.memory.set_preferences(**{k: v for k, v in fields.items() if v is not None})}

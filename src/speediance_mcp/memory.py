@@ -154,7 +154,8 @@ LEGACY_HINT = ("legacyUnreviewed lists facts from the old free-form store that n
                "several pieces that each list supersedes=[its id] in ONE import_facts call — and forget_fact the "
                "rest.")
 PREF_DEFAULTS = {"goal": None, "training_days": [], "session_minutes": None,
-                 "load_anchors": {}, "owned_equipment": [], "unusable_equipment": []}
+                 "load_anchors": {}, "one_rep_maxes": {}, "owned_equipment": [], "unusable_equipment": []}
+MERGED_PREFS = ("load_anchors", "one_rep_maxes")  # merged into what's saved; a None value removes an entry
 MARKS = ("preferred", "avoided")
 
 
@@ -377,16 +378,18 @@ class Memory:
             raise ValueError(f"unknown preference(s): {', '.join(sorted(unknown))}")
         clean = {key: _validate(key, value) for key, value in fields.items() if value is not None}
         with self._lock, self._db:
-            if "load_anchors" in clean:
-                # Merge into the saved anchors; a None value removes that anchor.
-                row = self._db.execute("SELECT value_json FROM preferences WHERE key = 'load_anchors'").fetchone()
-                anchors = json.loads(row["value_json"]) if row else {}
-                for group_id, weight in clean["load_anchors"].items():
-                    if weight is None:
-                        anchors.pop(group_id, None)
+            for key in MERGED_PREFS:
+                if key not in clean:
+                    continue
+                # Merge into the saved map; a None value removes that entry.
+                row = self._db.execute("SELECT value_json FROM preferences WHERE key = ?", (key,)).fetchone()
+                saved = json.loads(row["value_json"]) if row else {}
+                for group_id, value in clean[key].items():
+                    if value is None:
+                        saved.pop(group_id, None)
                     else:
-                        anchors[group_id] = weight
-                clean["load_anchors"] = anchors
+                        saved[group_id] = value
+                clean[key] = saved
             for key, value in clean.items():
                 self._db.execute("INSERT INTO preferences (key, value_json) VALUES (?, ?) "
                                  "ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
@@ -569,6 +572,8 @@ def _validate(key: str, value):
             return {str(int(k)): (None if v is None or float(v) == 0 else float(v)) for k, v in value.items()}
         except (TypeError, ValueError) as exc:
             raise ValueError("load_anchors must map a numeric group_id to a numeric weight") from exc
+    if key == "one_rep_maxes":
+        return _validate_one_rep_maxes(value)
     if key in ("owned_equipment", "unusable_equipment"):
         # unusable_equipment is the "own it, can't use it" list: a flat bench someone
         # cannot lie on is still owned, but must never be planned into a workout.
@@ -576,6 +581,35 @@ def _validate(key: str, value):
             raise ValueError(f"{key} must be a list of accessory names")
         return [str(n).strip() for n in value if str(n).strip()]
     raise ValueError(f"unknown preference: {key}")
+
+
+def _validate_one_rep_maxes(value) -> dict:
+    """group_id -> a 1RM, given as a number (dated today) or {"weight": w, "date": "YYYY-MM-DD"}.
+    None or 0 marks it for removal."""
+    if not isinstance(value, dict):
+        raise ValueError("one_rep_maxes must map group_id -> 1RM weight (or {weight, date})")
+    out = {}
+    for group_id, entry in value.items():
+        try:
+            key = str(int(group_id))
+        except (TypeError, ValueError):
+            raise ValueError("one_rep_maxes must be keyed by a numeric group_id") from None
+        weight, date = (entry.get("weight"), entry.get("date")) if isinstance(entry, dict) else (entry, None)
+        try:
+            weight = None if weight is None else float(weight)
+        except (TypeError, ValueError):
+            raise ValueError(f"one_rep_maxes[{group_id}]: weight must be a number") from None
+        if not weight:
+            out[key] = None
+            continue
+        if not 0 < weight <= 1000:
+            raise ValueError(f"one_rep_maxes[{group_id}]: weight must be between 0 and 1000")
+        try:
+            date = dt.date.fromisoformat(str(date)).isoformat() if date else dt.date.today().isoformat()
+        except ValueError:
+            raise ValueError(f"one_rep_maxes[{group_id}]: date must be YYYY-MM-DD") from None
+        out[key] = {"weight": weight, "date": date}
+    return out
 
 
 # --- curated fact helpers ---------------------------------------------------------------------------
