@@ -11,3 +11,8 @@ library-*.json
 *.log
 .env
 .superpowers/
+
+# nix / direnv
+.direnv/
+.envrc.local
+result
