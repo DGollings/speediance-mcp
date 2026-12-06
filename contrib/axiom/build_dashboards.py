@@ -147,7 +147,10 @@ def trophies():
         goal("🏋️ 100 tonnes", f"{s} | summarize v = sum(volume) / 1000", 100),
         goal("🏋️ 1,000 tonnes", f"{s} | summarize v = sum(volume) / 1000", 1000),
         goal("🦵 Squat est. 1RM 130 kg", best("Barbell Squat"), 130),
-        goal("🦵 Squat est. 1RM 150 kg", best("Barbell Squat"), 150),
+        # The Gym Monster tops out at 100 kg, so a 1RM past ~130 is only an estimate from high-rep sets,
+        # where Epley stops being reliable. Maxing the machine is the honest top goal.
+        goal("🦵 Max out the machine: squat 100 kg × 10",
+             f'{D} | where kind == "set" and exercise == "Barbell Squat" and weight >= 100 | summarize v = todouble(max(real_reps))', 10),
         goal("💪 Bench est. 1RM 80 kg", best("Barbell Bench Press"), 80),
         goal("💪 Bench est. 1RM 100 kg", best("Barbell Bench Press"), 100),
         goal("🎯 Shoulder press est. 1RM 45 kg", best("Seated Barbell Shoulder Press"), 45),
