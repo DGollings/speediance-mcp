@@ -109,7 +109,9 @@ def get_session_detail(app, training_id: int, type: int = 0, reps: bool = False,
     Weights are already in displayUnit — never convert.
     Set modes: a session records no mode (standard/chain/eccentric) and no overload amount. On a
     standard set the logged weight is the load that was set (flat across its reps; a change made
-    mid-set shows as the set's highest load). Chain and eccentric sets log what the cables measured,
+    mid-set shows as the set's highest load). "Dual-Handle" movements log the total of both cables:
+    a template weight is per handle (what the machine shows), so 10 there logs as 20 (seen on a kg
+    account, 2026-12-06); barbell and single-cable moves log the load as set. Chain and eccentric sets log what the cables measured,
     so a chain set's weight (and the exercise's topWeight) reads above the load that was set, and an
     eccentric set shows only the concentric load. The only record of
     which sets were chain or eccentric is the source template, which Speediance rewrites after each
