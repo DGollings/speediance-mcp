@@ -111,6 +111,11 @@ class Archive:
     def archived_ids(self) -> set[int]:
         return {row[0] for row in self._db.execute("SELECT training_id FROM sessions")}
 
+    def has_detail(self, training_id) -> bool:
+        row = self._db.execute("SELECT detail_json IS NOT NULL FROM sessions WHERE training_id = ?",
+                               (int(training_id),)).fetchone()
+        return bool(row and row[0])
+
     def counts(self) -> dict:
         one = lambda sql: self._db.execute(sql).fetchone()[0]  # noqa: E731
         return {"sessions": one("SELECT COUNT(*) FROM sessions"), "sets": one("SELECT COUNT(*) FROM sets"),

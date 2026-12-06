@@ -74,6 +74,16 @@ class TestSyncArchive(unittest.TestCase):
             conn.close()
         self.assertIn("Sloped shoulders", texts)
 
+    def test_a_full_sync_never_overwrites_archived_detail_with_nothing(self):
+        app, fake = self.app()
+        sync_archive(app)
+        fake.routes[("GET", fx.DETAIL + "cttTrainingInfoDetail/5001")] = []
+        got = sync_archive(app, full=True)
+        self.assertIn(5001, got["keptOlderCopy"])
+        raw = self.rows("SELECT detail_json FROM sessions WHERE training_id = 5001")[0][0]
+        self.assertEqual(json.loads(raw), CTT_REPS)
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM reps WHERE training_id = 5001")[0][0], 20)
+
     def test_default_path_is_the_data_dir(self):
         with mock.patch.dict(os.environ, {}, clear=True):
             self.assertEqual(archive_path(Path("/data")), Path("/data/archive.db"))

@@ -12,18 +12,22 @@ def sync_archive(app, full: bool = False) -> dict:
     the raw API responses verbatim plus every set and every rep's cable telemetry, and a daily snapshot
     of the profile and body metrics. Only sessions not yet archived are fetched; full=true refetches all.
     It never deletes from the archive. Run it after reviewing a session so the archive stays current.
-    A session that fails to fetch is listed under `failed` and retried on the next sync."""
+    A session that fails to fetch is listed under `failed` and retried on the next sync. Keyed on
+    trainingId, so re-running is idempotent; a full sync never replaces an archived session's detail with
+    an empty answer (listed under keptOlderCopy)."""
     archive = Archive(archive_path(app.home))
     try:
         index = app.api.history_index(refresh=True)
         have = set() if full else archive.archived_ids()
-        added, failed = [], []
+        added, failed, kept = [], [], []
         for tid in sorted(index):
             if tid in have:
                 continue
             record = index[tid]
             try:
-                _archive_one(app, archive, record)
+                if not _archive_one(app, archive, record):
+                    kept.append(tid)
+                    continue
             except SpeedianceError as exc:
                 failed.append({"trainingId": tid, "error": str(exc)})
                 continue
@@ -40,19 +44,24 @@ def sync_archive(app, full: bool = False) -> dict:
         memory_copy = archive.path.parent / MEMORY_COPY
         app.memory  # opens (and so creates) the database before it is copied
         copied = copy_database(app.home / "speediance-mcp.db", memory_copy)
-        return {"path": str(archive.path), "added": added, "failed": failed, "snapshots": snapshots,
+        return {"path": str(archive.path), "added": added, "failed": failed, "keptOlderCopy": kept,
+                "snapshots": snapshots,
                 "coachingMemoryCopy": str(memory_copy) if copied else None, "totals": archive.counts()}
     finally:
         archive.close()
 
 
-def _archive_one(app, archive: Archive, record: dict) -> None:
+def _archive_one(app, archive: Archive, record: dict) -> bool:
+    """Archive one session; False when Speediance now returns no detail for a session the archive
+    already holds in full, so a later full sync can never overwrite good data with an empty answer."""
     unit = app.api.unit
     if is_health_import(record) or record.get("type") == MANUAL_TYPE:
         # Phone-health imports and the app's manual log hold nothing beyond the record itself.
         archive.store_session(record, unit=unit)
-        return
+        return True
     route, payload = app.api.session_payload(record)
+    if not payload and archive.has_detail(record["trainingId"]):
+        return False
     summary = payload if route == FREE_ROUTE else (
         app.api.session_summary(route, record["trainingId"]) if route in SUMMARY_ROUTES else None)
     uuid = find_uuid(route, payload)
@@ -61,3 +70,4 @@ def _archive_one(app, archive: Archive, record: dict) -> None:
                                   rep_detail=True)["exercises"] if payload else []
     archive.store_session(record, route=route, detail=payload, summary=summary, heart_rate=heart_rate,
                           exercises=exercises, unit=unit)
+    return True
