@@ -81,6 +81,12 @@ class Dash:
         apl = re.sub(r"\s*\|\s*order by [^|]*$", "", apl)
         if columns:
             apl = re.sub(r"\s*\|\s*project [^|]*$", "", apl)
+            # A table grouped by _time renders empty (<nil>): Axiom treats it as a time series. Group by
+            # a local-time string instead (Amsterdam; summer time approximated as April-October).
+            if "_time" in columns:
+                apl += (' | extend started = format_datetime(_time + iff(monthofyear(_time) between (4 .. 10), 2h, 1h), '
+                        '"yyyy-MM-dd HH:mm")')
+                columns = ["started" if c == "_time" else c for c in columns]
             *keys, last = columns
             apl += f" | summarize {last} = max({last}) by {', '.join(keys)}"
         return self.chart("Table", w, h, name=name, query={"apl": apl})

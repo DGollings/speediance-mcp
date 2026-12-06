@@ -117,7 +117,7 @@
       "type": "Table",
       "name": "Session log",
       "query": {
-        "apl": "['speediance'] | where kind == \"session\" | summarize max_hr = max(max_hr) by _time, block, session_title, minutes, sets, reps, volume, calories, rpe, avg_hr"
+        "apl": "['speediance'] | where kind == \"session\" | extend started = format_datetime(_time + iff(monthofyear(_time) between (4 .. 10), 2h, 1h), \"yyyy-MM-dd HH:mm\") | summarize max_hr = max(max_hr) by started, block, session_title, minutes, sets, reps, volume, calories, rpe, avg_hr"
       }
     }
   ],

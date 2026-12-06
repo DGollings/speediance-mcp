@@ -76,7 +76,7 @@
       "type": "Table",
       "name": "Heart rate per block",
       "query": {
-        "apl": "['speediance'] | where kind == \"session\" and hr_samples > 0 | summarize max_hr = max(max_hr) by _time, block, session_title, minutes, calories, min_hr, avg_hr"
+        "apl": "['speediance'] | where kind == \"session\" and hr_samples > 0 | extend started = format_datetime(_time + iff(monthofyear(_time) between (4 .. 10), 2h, 1h), \"yyyy-MM-dd HH:mm\") | summarize max_hr = max(max_hr) by started, block, session_title, minutes, calories, min_hr, avg_hr"
       }
     },
     {

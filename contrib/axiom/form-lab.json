@@ -105,7 +105,7 @@
       "type": "Table",
       "name": "Sets that broke down",
       "query": {
-        "apl": "['speediance'] | where kind == \"set\" and (partial_reps >= 2 or incomplete_side_reps >= 1) and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") | summarize velocity_loss_pct = max(velocity_loss_pct) by _time, exercise, set_index, weight, reps, shorter_side, partial_reps, incomplete_side_reps"
+        "apl": "['speediance'] | where kind == \"set\" and (partial_reps >= 2 or incomplete_side_reps >= 1) and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") | extend started = format_datetime(_time + iff(monthofyear(_time) between (4 .. 10), 2h, 1h), \"yyyy-MM-dd HH:mm\") | summarize velocity_loss_pct = max(velocity_loss_pct) by started, exercise, set_index, weight, reps, shorter_side, partial_reps, incomplete_side_reps"
       }
     }
   ],
