@@ -10,6 +10,7 @@ kind = session | exercise | set | rep | hr | body.
 from __future__ import annotations
 
 import json
+import re
 import sys
 import uuid
 from pathlib import Path
@@ -73,7 +74,15 @@ class Dash:
         return self.chart("TimeSeries", w, h, name=name,
                           query={"apl": apl, "queryOptions": {"timeSeriesVariant": variant, "displayNull": "span", **opts}})
 
-    def table(self, name: str, apl: str, w: int = 12, h: int = 6):
+    def table(self, name: str, apl: str, w: int = 12, h: int = 6, columns: list[str] | None = None):
+        """A Table renders as columns only when its query ENDS in `summarize`; anything after it (extend,
+        project, order by) makes Axiom show raw events instead. So the trailing order/project is dropped
+        and, with `columns`, the rows are re-grouped by them (the last one aggregated, so no count_)."""
+        apl = re.sub(r"\s*\|\s*order by [^|]*$", "", apl)
+        if columns:
+            apl = re.sub(r"\s*\|\s*project [^|]*$", "", apl)
+            *keys, last = columns
+            apl += f" | summarize {last} = max({last}) by {', '.join(keys)}"
         return self.chart("Table", w, h, name=name, query={"apl": apl})
 
     def pie(self, name: str, apl: str, w: int = 4, h: int = 6):
@@ -111,7 +120,8 @@ def overview():
              variant="bars")
     d.table("Session log", f'{D} | where kind == "session" '
             "| project _time, block, session_title, minutes, sets, reps, volume, calories, rpe, avg_hr, max_hr "
-            "| order by _time desc", h=7)
+            "| order by _time desc", h=7, columns=["_time", "block", "session_title", "minutes", "sets", "reps", "volume",
+                                                 "calories", "rpe", "avg_hr", "max_hr"])
     d.write("overview.json")
 
 
@@ -163,7 +173,8 @@ def trophies():
     d.table("Achievements", "union " + ", ".join(goals)
             + ' | extend v = coalesce(v, 0.0) | extend progress = strcat(tostring(round(min_of(v, goal), 1)), " / ", tostring(goal)), '
               'pct = round(100.0 * min_of(v, goal) / goal, 0), status = iff(v >= goal, "🏆 unlocked", "🔒 locked") '
-              "| project achievement, status, progress, pct | order by pct desc", w=7, h=12)
+              "| project achievement, status, progress, pct | order by pct desc", w=7, h=12,
+            columns=["achievement", "status", "progress", "pct"])
     d.table("Personal records (estimated 1RM)", f'{D} | where kind == "set" and isnotnull(est_1rm) '
             "| summarize best_1rm = max(est_1rm), top_weight = max(weight), sets = count(), "
             "last_trained = max(_time) by exercise | order by best_1rm desc", w=5, h=12)
@@ -214,7 +225,8 @@ def form_lab():
             "and isnotnull(left_cm) and isnotnull(right_cm) | summarize left_cm = round(avg(left_cm), 1), "
             "right_cm = round(avg(right_cm), 1), left_speed = round(avg(left_speed), 2), right_speed = round(avg(right_speed), 2), "
             "reps = count() by exercise | extend rom_gap_pct = round(100.0 * (left_cm - right_cm) / max_of(left_cm, right_cm), 1), "
-            'shorter = iff(left_cm < right_cm, "left", "right") | order by abs(rom_gap_pct) desc', w=7, h=7)
+            'shorter = iff(left_cm < right_cm, "left", "right") | order by abs(rom_gap_pct) desc', w=7, h=7,
+            columns=["exercise", "shorter", "rom_gap_pct", "left_cm", "right_cm", "left_speed", "right_speed", "reps"])
     d.pie("How hard were the sets?", f'{D} | where kind == "set" and isnotnull(effort) and exercise !in ({ANCHORS}) '
           "| summarize sets = count() by effort", w=5, h=7)
     d.series("Bar speed per rep", f"{D} | where {REAL_REP} and exercise !in ({ANCHORS}) "
@@ -226,7 +238,8 @@ def form_lab():
     d.table("Sets that broke down", f'{D} | where kind == "set" and (partial_reps >= 2 or incomplete_side_reps >= 1) '
             f"and exercise !in ({ANCHORS}) "
             "| project _time, exercise, set_index, weight, reps, partial_reps, incomplete_side_reps, velocity_loss_pct, shorter_side "
-            "| order by _time desc", w=6, h=8)
+            "| order by _time desc", w=6, h=8, columns=["_time", "exercise", "set_index", "weight", "reps", "shorter_side",
+                                                        "partial_reps", "incomplete_side_reps", "velocity_loss_pct"])
     d.write("form-lab.json")
 
 
@@ -247,7 +260,8 @@ def heart_and_body():
     d.pie("Minutes per heart-rate zone", f'{D} | where kind == "hr" | extend zone = {zone_case("bpm")} '
           "| summarize minutes = round(count() / 60.0, 1) by zone", w=4, h=7)
     d.table("Heart rate per block", f'{D} | where kind == "session" and hr_samples > 0 '
-            "| project _time, block, session_title, avg_hr, max_hr, min_hr, minutes, calories | order by _time desc", w=6, h=7)
+            "| project _time, block, session_title, avg_hr, max_hr, min_hr, minutes, calories | order by _time desc", w=6, h=7,
+            columns=["_time", "block", "session_title", "minutes", "calories", "min_hr", "avg_hr", "max_hr"])
     d.series("Body weight", f'{D} | where kind == "body" and metric == "weight" '
              "| summarize weight = max(value) by bin(_time, 1d)", w=6, h=7)
     # Not aiDietaryIntake: with no food logged anywhere it is Speediance's own estimate, not a measurement.

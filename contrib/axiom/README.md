@@ -12,3 +12,5 @@ Dashboards for the events `speediance-mcp sync` sends to Axiom (see "Your data" 
 Regenerate after editing `build_dashboards.py` (`python contrib/axiom/build_dashboards.py [dataset]`), then
 create or replace them through the Axiom API (`POST /v2/dashboards` with `{"dashboard": <file>}`) or the
 Axiom MCP. Heart-rate zones use the max HR set at the top of the script.
+
+A Table chart only renders as columns when its query ends in `summarize`; `Dash.table` takes care of that.

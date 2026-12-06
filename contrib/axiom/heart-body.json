@@ -76,7 +76,7 @@
       "type": "Table",
       "name": "Heart rate per block",
       "query": {
-        "apl": "['speediance'] | where kind == \"session\" and hr_samples > 0 | project _time, block, session_title, avg_hr, max_hr, min_hr, minutes, calories | order by _time desc"
+        "apl": "['speediance'] | where kind == \"session\" and hr_samples > 0 | summarize max_hr = max(max_hr) by _time, block, session_title, minutes, calories, min_hr, avg_hr"
       }
     },
     {

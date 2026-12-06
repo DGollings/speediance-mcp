@@ -53,7 +53,7 @@
       "type": "Table",
       "name": "Lift summary",
       "query": {
-        "apl": "['speediance'] | where kind == \"set\" | summarize sessions = dcount(training_id), sets = count(), reps = sum(real_reps), best_1rm = max(est_1rm), top_weight = max(weight), volume = sum(volume), avg_velocity_loss = round(avg(velocity_loss_pct), 1) by exercise, muscle | order by volume desc"
+        "apl": "['speediance'] | where kind == \"set\" | summarize sessions = dcount(training_id), sets = count(), reps = sum(real_reps), best_1rm = max(est_1rm), top_weight = max(weight), volume = sum(volume), avg_velocity_loss = round(avg(velocity_loss_pct), 1) by exercise, muscle"
       }
     },
     {
@@ -61,7 +61,7 @@
       "type": "Table",
       "name": "Speediance's own form scores (average)",
       "query": {
-        "apl": "['speediance'] | where kind == \"exercise\" | summarize sessions = count(), total = round(avg(score_total), 1), rom_stability = round(avg(score_romStability), 1), force_control = round(avg(score_forceControl), 1), balance = round(avg(score_leftRightBalance), 1) by exercise | order by total desc"
+        "apl": "['speediance'] | where kind == \"exercise\" | summarize sessions = count(), total = round(avg(score_total), 1), rom_stability = round(avg(score_romStability), 1), force_control = round(avg(score_forceControl), 1), balance = round(avg(score_leftRightBalance), 1) by exercise"
       }
     }
   ],

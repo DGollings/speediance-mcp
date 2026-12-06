@@ -117,7 +117,7 @@
       "type": "Table",
       "name": "Session log",
       "query": {
-        "apl": "['speediance'] | where kind == \"session\" | project _time, block, session_title, minutes, sets, reps, volume, calories, rpe, avg_hr, max_hr | order by _time desc"
+        "apl": "['speediance'] | where kind == \"session\" | summarize max_hr = max(max_hr) by _time, block, session_title, minutes, sets, reps, volume, calories, rpe, avg_hr"
       }
     }
   ],

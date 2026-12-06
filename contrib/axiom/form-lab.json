@@ -57,7 +57,7 @@
       "type": "Table",
       "name": "Left vs right (both cables, real reps)",
       "query": {
-        "apl": "['speediance'] | where kind == \"rep\" and ghost == false and one_side == false and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") and isnotnull(left_cm) and isnotnull(right_cm) | summarize left_cm = round(avg(left_cm), 1), right_cm = round(avg(right_cm), 1), left_speed = round(avg(left_speed), 2), right_speed = round(avg(right_speed), 2), reps = count() by exercise | extend rom_gap_pct = round(100.0 * (left_cm - right_cm) / max_of(left_cm, right_cm), 1), shorter = iff(left_cm < right_cm, \"left\", \"right\") | order by abs(rom_gap_pct) desc"
+        "apl": "['speediance'] | where kind == \"rep\" and ghost == false and one_side == false and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") and isnotnull(left_cm) and isnotnull(right_cm) | summarize left_cm = round(avg(left_cm), 1), right_cm = round(avg(right_cm), 1), left_speed = round(avg(left_speed), 2), right_speed = round(avg(right_speed), 2), reps = count() by exercise | extend rom_gap_pct = round(100.0 * (left_cm - right_cm) / max_of(left_cm, right_cm), 1), shorter = iff(left_cm < right_cm, \"left\", \"right\") | summarize reps = max(reps) by exercise, shorter, rom_gap_pct, left_cm, right_cm, left_speed, right_speed"
       }
     },
     {
@@ -97,7 +97,7 @@
       "type": "Table",
       "name": "Fatigue curve: average bar speed by rep number",
       "query": {
-        "apl": "['speediance'] | where kind == \"rep\" and ghost == false and rep <= 15 and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") | summarize speed = round(avg(speed), 2) by exercise, rep | order by exercise asc, rep asc"
+        "apl": "['speediance'] | where kind == \"rep\" and ghost == false and rep <= 15 and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") | summarize speed = round(avg(speed), 2) by exercise, rep"
       }
     },
     {
@@ -105,7 +105,7 @@
       "type": "Table",
       "name": "Sets that broke down",
       "query": {
-        "apl": "['speediance'] | where kind == \"set\" and (partial_reps >= 2 or incomplete_side_reps >= 1) and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") | project _time, exercise, set_index, weight, reps, partial_reps, incomplete_side_reps, velocity_loss_pct, shorter_side | order by _time desc"
+        "apl": "['speediance'] | where kind == \"set\" and (partial_reps >= 2 or incomplete_side_reps >= 1) and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") | summarize velocity_loss_pct = max(velocity_loss_pct) by _time, exercise, set_index, weight, reps, shorter_side, partial_reps, incomplete_side_reps"
       }
     }
   ],
