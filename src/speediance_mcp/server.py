@@ -10,8 +10,8 @@ import typing
 from mcp.server.mcpserver import MCPServer
 
 from . import __version__
-from .tools import (account, calendar, coaching, exercises, health, memory_tools, offmachine, sessions,
-                    workouts)
+from .tools import (account, archive_tools, calendar, coaching, exercises, health, memory_tools, offmachine,
+                    sessions, workouts)
 from .tools.errors import translate
 
 INSTRUCTIONS = """\
@@ -87,6 +87,9 @@ Each set's summary.effort reads how close it went to failure from bar-speed loss
 (half reps, one cable stalling). Judge the next load on that, not on reps completed alone: a set can hit
 every target rep with the last few cut short. Rep 1 is often a "ghost" (taking the bar); ignore it.
 
+ARCHIVE — sync_archive copies every session into the user's local archive (raw responses plus every set and
+rep). Run it after reviewing a session; it only fetches what is new.
+
 UNITS — every weight is already in the account's displayUnit. Never convert.
 """
 
@@ -105,6 +108,7 @@ TOOLS = (
     memory_tools.list_facts, memory_tools.import_facts,
     offmachine.log_off_machine_workout, offmachine.get_off_machine_log,
     offmachine.delete_off_machine_day,
+    archive_tools.sync_archive,
 )
 
 

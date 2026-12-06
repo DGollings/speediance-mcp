@@ -355,6 +355,7 @@ data dir; `create_workout` and `update_workout` flag any avoided exercise they w
 | `log_off_machine_workout` | Record a workout done away from the machine (hotel gym, free weights) so it counts towards volume and personal bests |
 | `get_off_machine_log` | Off-machine workouts logged between two dates |
 | `delete_off_machine_day` | Remove one day from the off-machine log (never touches Speediance) |
+| `sync_archive` | Copy every session into your local archive: raw responses plus every set and every rep's cable telemetry (also `speediance-mcp sync`) |
 
 19 of these use GM Manager's tool names and, for most, its parameter names (`template_id`, `groupId`,
 `add`...), so prompts written for GM Manager keep working: `check_connection`, `get_calendar`,
@@ -457,6 +458,13 @@ It holds `credentials.json` (your token, and your password unless you signed in 
 (the coaching memory) and the exercise-library cache. On macOS and Linux the credentials file is readable only
 by you; on Windows it relies on your user profile folder's permissions. Delete the folder to erase everything.
 Set `SPEEDIANCE_MCP_HOME` to use a different folder.
+
+**Local archive.** Speediance holds the only copy of your training record. `speediance-mcp sync` (or the
+`sync_archive` tool) copies every session into a SQLite file: the API responses verbatim, plus tables of sets,
+per-rep cable telemetry (range of motion and speed per cable, power, duration, load) and daily profile and
+body-metric snapshots. It only fetches what it hasn't archived and never deletes. Each sync also writes
+`coaching-memory.db` next to it, a copy of the coaching memory. The archive is `archive.db` in the data folder,
+or wherever `SPEEDIANCE_MCP_ARCHIVE` points: for example a folder you back up.
 
 Nothing is sent anywhere except Speediance's own servers. Requests are paced at one per second.
 

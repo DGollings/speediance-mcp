@@ -28,11 +28,12 @@ EXPECTED_TOOLS = {
     "list_accessories", "get_heart_rate", "get_muscle_balance",
     "log_off_machine_workout", "get_off_machine_log", "delete_off_machine_day",
     "get_recovery", "get_readiness_trend", "get_body_metrics", "get_planned_session",
+    "sync_archive",
 }
 
 
 class TestServer(unittest.TestCase):
-    def test_exactly_the_36_tools_with_descriptions(self):
+    def test_exactly_the_37_tools_with_descriptions(self):
         app, _ = make_app(self)
         tools = asyncio.run(build_server(app).list_tools())
         self.assertEqual({t.name for t in tools}, EXPECTED_TOOLS)

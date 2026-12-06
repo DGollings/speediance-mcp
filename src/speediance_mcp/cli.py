@@ -51,6 +51,8 @@ def _parser() -> argparse.ArgumentParser:
                           help="Store the password so expired sessions renew silently (the default).")
     remember.add_argument("--no-remember", dest="remember", action="store_false",
                           help="Store only the session token; run `speediance-mcp login` again when it expires.")
+    sync = sub.add_parser("sync", help="Copy every session into the local archive ($SPEEDIANCE_MCP_ARCHIVE).")
+    sync.add_argument("--full", action="store_true", help="Refetch every session, not only new ones.")
     sub.add_parser("logout", help="Sign out and delete stored credentials.")
     sub.add_parser("status", help="Show the signed-in account and data directory.")
     sub.add_parser("revoke", help="Remote mode: disconnect claude.ai and every other remote client.")
@@ -68,6 +70,8 @@ def main(argv=None) -> int:
         return _logout()
     if command == "revoke":
         return _revoke()
+    if command == "sync":
+        return _sync(args)
     return _status()
 
 
@@ -148,6 +152,28 @@ def _logout() -> int:
     clear_credentials()
     print(f"Signed out {creds.email} and deleted the stored credentials.")
     return 0
+
+
+def _sync(args) -> int:
+    from .tools.archive_tools import sync_archive
+    from .tools.context import App
+    app = App(mode="local")
+    if app.credentials() is None:
+        print("Not logged in. Run `speediance-mcp login`.", file=sys.stderr)
+        return 1
+    try:
+        result = sync_archive(app, full=args.full)
+    except SpeedianceError as exc:
+        print(f"Sync failed: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        app.close()
+    totals = result["totals"]
+    print(f"Archived {len(result['added'])} new session(s) to {result['path']}: now {totals['sessions']} sessions, "
+          f"{totals['sets']} sets, {totals['reps']} reps ({totals['firstDay']} to {totals['lastDay']}).")
+    for failure in result["failed"]:
+        print(f"  failed {failure['trainingId']}: {failure['error']} (retried next sync)", file=sys.stderr)
+    return 1 if result["failed"] else 0
 
 
 def _revoke() -> int:
