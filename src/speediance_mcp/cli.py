@@ -171,6 +171,12 @@ def _sync(args) -> int:
     totals = result["totals"]
     print(f"Archived {len(result['added'])} new session(s) to {result['path']}: now {totals['sessions']} sessions, "
           f"{totals['sets']} sets, {totals['reps']} reps ({totals['firstDay']} to {totals['lastDay']}).")
+    sent = result.get("axiom")
+    if sent and sent.get("error"):
+        print(f"Axiom: {sent['error']} {sent.get('note', '')}", file=sys.stderr)
+    elif sent:
+        print(f"Axiom: sent {sent['events']} event(s) from {len(sent['sessions'])} session(s) and "
+              f"{sent['bodyMeasurements']} body measurement(s) to dataset {sent['dataset']}.")
     for failure in result["failed"]:
         print(f"  failed {failure['trainingId']}: {failure['error']} (retried next sync)", file=sys.stderr)
     return 1 if result["failed"] else 0

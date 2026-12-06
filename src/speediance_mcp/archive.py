@@ -105,6 +105,10 @@ class Archive:
         self._db.executescript(SCHEMA)
         self._db.commit()
 
+    @property
+    def db(self) -> sqlite3.Connection:
+        return self._db
+
     def close(self) -> None:
         self._db.close()
 
