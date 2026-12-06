@@ -1,0 +1,191 @@
+{
+  "name": "🔬 Speediance · Form Lab",
+  "owner": "X-AXIOM-EVERYONE",
+  "description": "Per-rep cable telemetry: range of motion, bar speed, effort and left/right balance.",
+  "schemaVersion": 2,
+  "refreshTime": 300,
+  "timeWindowStart": "qr-now-30d",
+  "timeWindowEnd": "qr-now",
+  "charts": [
+    {
+      "id": "c1",
+      "type": "Note",
+      "text": "Every rep is recorded per cable. **Ghost** = the bar being picked up; **partial** = under 70% of the set's opening range; **one-sided** = one cable didn't move. Velocity loss over ~40% means near failure. Narrow the time range to one session to see the fatigue curve rep by rep."
+    },
+    {
+      "id": "c2",
+      "type": "Statistic",
+      "name": "👻 Ghost reps",
+      "query": {
+        "apl": "['speediance'] | where kind == \"rep\" and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") | summarize round(100.0 * countif(ghost == true) / count(), 1)"
+      },
+      "customUnits": "%",
+      "colorScheme": "Grey"
+    },
+    {
+      "id": "c3",
+      "type": "Statistic",
+      "name": "✂️ Partial reps",
+      "query": {
+        "apl": "['speediance'] | where kind == \"rep\" and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") | summarize round(100.0 * countif(partial == true) / count(), 1)"
+      },
+      "customUnits": "%",
+      "colorScheme": "Orange"
+    },
+    {
+      "id": "c4",
+      "type": "Statistic",
+      "name": "⚖️ One-sided reps",
+      "query": {
+        "apl": "['speediance'] | where kind == \"rep\" and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") | summarize round(100.0 * countif(one_side == true) / count(), 1)"
+      },
+      "customUnits": "%",
+      "colorScheme": "Red"
+    },
+    {
+      "id": "c5",
+      "type": "Statistic",
+      "name": "📉 Avg velocity loss",
+      "query": {
+        "apl": "['speediance'] | where kind == \"set\" and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") | summarize round(avg(velocity_loss_pct), 1)"
+      },
+      "customUnits": "%",
+      "colorScheme": "Blue"
+    },
+    {
+      "id": "c6",
+      "type": "Table",
+      "name": "Left vs right (both cables, real reps)",
+      "query": {
+        "apl": "['speediance'] | where kind == \"rep\" and ghost == false and one_side == false and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") and isnotnull(left_cm) and isnotnull(right_cm) | summarize left_cm = round(avg(left_cm), 1), right_cm = round(avg(right_cm), 1), left_speed = round(avg(left_speed), 2), right_speed = round(avg(right_speed), 2), reps = count() by exercise | extend rom_gap_pct = round(100.0 * (left_cm - right_cm) / max_of(left_cm, right_cm), 1), shorter = iff(left_cm < right_cm, \"left\", \"right\") | order by abs(rom_gap_pct) desc"
+      }
+    },
+    {
+      "id": "c7",
+      "type": "Pie",
+      "name": "How hard were the sets?",
+      "query": {
+        "apl": "['speediance'] | where kind == \"set\" and isnotnull(effort) and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") | summarize sets = count() by effort"
+      }
+    },
+    {
+      "id": "c8",
+      "type": "TimeSeries",
+      "name": "Bar speed per rep",
+      "query": {
+        "apl": "['speediance'] | where kind == \"rep\" and ghost == false and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") | summarize speed = avg(speed) by bin_auto(_time), exercise",
+        "queryOptions": {
+          "timeSeriesVariant": "lines",
+          "displayNull": "span"
+        }
+      }
+    },
+    {
+      "id": "c9",
+      "type": "TimeSeries",
+      "name": "Range of motion per rep (cm)",
+      "query": {
+        "apl": "['speediance'] | where kind == \"rep\" and ghost == false and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") | summarize rom_cm = avg(rom_cm) by bin_auto(_time), exercise",
+        "queryOptions": {
+          "timeSeriesVariant": "lines",
+          "displayNull": "span"
+        }
+      }
+    },
+    {
+      "id": "c10",
+      "type": "Table",
+      "name": "Fatigue curve: average bar speed by rep number",
+      "query": {
+        "apl": "['speediance'] | where kind == \"rep\" and ghost == false and rep <= 15 and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") | summarize speed = round(avg(speed), 2) by exercise, rep | order by exercise asc, rep asc"
+      }
+    },
+    {
+      "id": "c11",
+      "type": "Table",
+      "name": "Sets that broke down",
+      "query": {
+        "apl": "['speediance'] | where kind == \"set\" and (partial_reps >= 2 or incomplete_side_reps >= 1) and exercise !in (\"Dual-Handle Dead Bug\", \"Dual-Handle Straight-Arm Reverse Crunch\") | project _time, exercise, set_index, weight, reps, partial_reps, incomplete_side_reps, velocity_loss_pct, shorter_side | order by _time desc"
+      }
+    }
+  ],
+  "layout": [
+    {
+      "i": "c1",
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 2
+    },
+    {
+      "i": "c2",
+      "x": 0,
+      "y": 2,
+      "w": 3,
+      "h": 3
+    },
+    {
+      "i": "c3",
+      "x": 3,
+      "y": 2,
+      "w": 3,
+      "h": 3
+    },
+    {
+      "i": "c4",
+      "x": 6,
+      "y": 2,
+      "w": 3,
+      "h": 3
+    },
+    {
+      "i": "c5",
+      "x": 9,
+      "y": 2,
+      "w": 3,
+      "h": 3
+    },
+    {
+      "i": "c6",
+      "x": 0,
+      "y": 5,
+      "w": 7,
+      "h": 7
+    },
+    {
+      "i": "c7",
+      "x": 7,
+      "y": 5,
+      "w": 5,
+      "h": 7
+    },
+    {
+      "i": "c8",
+      "x": 0,
+      "y": 12,
+      "w": 6,
+      "h": 7
+    },
+    {
+      "i": "c9",
+      "x": 6,
+      "y": 12,
+      "w": 6,
+      "h": 7
+    },
+    {
+      "i": "c10",
+      "x": 0,
+      "y": 19,
+      "w": 6,
+      "h": 8
+    },
+    {
+      "i": "c11",
+      "x": 6,
+      "y": 19,
+      "w": 6,
+      "h": 8
+    }
+  ]
+}

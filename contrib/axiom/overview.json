@@ -1,0 +1,210 @@
+{
+  "name": "🏋️ Speediance · Overview",
+  "owner": "X-AXIOM-EVERYONE",
+  "description": "Every block on the Gym Monster: volume, time, muscles and the session log.",
+  "schemaVersion": 2,
+  "refreshTime": 300,
+  "timeWindowStart": "qr-now-90d",
+  "timeWindowEnd": "qr-now",
+  "charts": [
+    {
+      "id": "c1",
+      "type": "Note",
+      "text": "**Two short blocks a day between coding sessions.** Volume is the machine's own total (load × reps). *XP* = reps + kg lifted / 10; each level needs 25 × level² XP. Data: `speediance-mcp sync`."
+    },
+    {
+      "id": "c2",
+      "type": "Statistic",
+      "name": "⭐ Level",
+      "query": {
+        "apl": "['speediance'] | where kind == \"rep\" and ghost == false | summarize reps = count(), kg = sum(weight) | extend xp = toint(kg / 10 + reps) | extend level = toint(floor(sqrt(xp / 25.0))) + 1 | project level"
+      },
+      "colorScheme": "Purple"
+    },
+    {
+      "id": "c3",
+      "type": "Statistic",
+      "name": "✨ XP",
+      "query": {
+        "apl": "['speediance'] | where kind == \"rep\" and ghost == false | summarize reps = count(), kg = sum(weight) | extend xp = toint(kg / 10 + reps) | extend level = toint(floor(sqrt(xp / 25.0))) + 1 | project xp"
+      },
+      "colorScheme": "Purple"
+    },
+    {
+      "id": "c4",
+      "type": "Statistic",
+      "name": "🧱 Blocks",
+      "query": {
+        "apl": "['speediance'] | where kind == \"session\" and health_import == false | summarize count()"
+      },
+      "colorScheme": "Blue"
+    },
+    {
+      "id": "c5",
+      "type": "Statistic",
+      "name": "📅 Days trained",
+      "query": {
+        "apl": "['speediance'] | where kind == \"session\" | summarize dcount(bin(_time, 1d))"
+      },
+      "colorScheme": "Teal"
+    },
+    {
+      "id": "c6",
+      "type": "Statistic",
+      "name": "🏋️ Tonnes moved",
+      "query": {
+        "apl": "['speediance'] | where kind == \"session\" | summarize round(sum(volume) / 1000, 1)"
+      },
+      "colorScheme": "Orange",
+      "customUnits": "t"
+    },
+    {
+      "id": "c7",
+      "type": "Statistic",
+      "name": "⏱️ Hours",
+      "query": {
+        "apl": "['speediance'] | where kind == \"session\" | summarize round(sum(minutes) / 60, 1)"
+      },
+      "colorScheme": "Green",
+      "customUnits": "h"
+    },
+    {
+      "id": "c8",
+      "type": "TimeSeries",
+      "name": "Volume per day, by block",
+      "query": {
+        "apl": "['speediance'] | where kind == \"session\" | summarize volume = sum(volume) by bin(_time, 1d), block",
+        "queryOptions": {
+          "timeSeriesVariant": "bars",
+          "displayNull": "span"
+        }
+      }
+    },
+    {
+      "id": "c9",
+      "type": "Pie",
+      "name": "Volume by body part",
+      "query": {
+        "apl": "['speediance'] | where kind == \"set\" | summarize volume = sum(volume) by body_part"
+      }
+    },
+    {
+      "id": "c10",
+      "type": "TimeSeries",
+      "name": "Training minutes per day",
+      "query": {
+        "apl": "['speediance'] | where kind == \"session\" | summarize minutes = sum(minutes) by bin(_time, 1d)",
+        "queryOptions": {
+          "timeSeriesVariant": "bars",
+          "displayNull": "span"
+        }
+      }
+    },
+    {
+      "id": "c11",
+      "type": "TimeSeries",
+      "name": "Sets per day, by muscle",
+      "query": {
+        "apl": "['speediance'] | where kind == \"set\" | summarize sets = count() by bin(_time, 1d), muscle",
+        "queryOptions": {
+          "timeSeriesVariant": "bars",
+          "displayNull": "span"
+        }
+      }
+    },
+    {
+      "id": "c12",
+      "type": "Table",
+      "name": "Session log",
+      "query": {
+        "apl": "['speediance'] | where kind == \"session\" | project _time, block, session_title, minutes, sets, reps, volume, calories, rpe, avg_hr, max_hr | order by _time desc"
+      }
+    }
+  ],
+  "layout": [
+    {
+      "i": "c1",
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 2
+    },
+    {
+      "i": "c2",
+      "x": 0,
+      "y": 2,
+      "w": 2,
+      "h": 3
+    },
+    {
+      "i": "c3",
+      "x": 2,
+      "y": 2,
+      "w": 2,
+      "h": 3
+    },
+    {
+      "i": "c4",
+      "x": 4,
+      "y": 2,
+      "w": 2,
+      "h": 3
+    },
+    {
+      "i": "c5",
+      "x": 6,
+      "y": 2,
+      "w": 2,
+      "h": 3
+    },
+    {
+      "i": "c6",
+      "x": 8,
+      "y": 2,
+      "w": 2,
+      "h": 3
+    },
+    {
+      "i": "c7",
+      "x": 10,
+      "y": 2,
+      "w": 2,
+      "h": 3
+    },
+    {
+      "i": "c8",
+      "x": 0,
+      "y": 5,
+      "w": 8,
+      "h": 6
+    },
+    {
+      "i": "c9",
+      "x": 8,
+      "y": 5,
+      "w": 4,
+      "h": 6
+    },
+    {
+      "i": "c10",
+      "x": 0,
+      "y": 11,
+      "w": 6,
+      "h": 6
+    },
+    {
+      "i": "c11",
+      "x": 6,
+      "y": 11,
+      "w": 6,
+      "h": 6
+    },
+    {
+      "i": "c12",
+      "x": 0,
+      "y": 17,
+      "w": 12,
+      "h": 7
+    }
+  ]
+}

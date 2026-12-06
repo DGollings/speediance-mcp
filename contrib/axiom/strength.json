@@ -1,0 +1,112 @@
+{
+  "name": "📈 Speediance · Strength",
+  "owner": "X-AXIOM-EVERYONE",
+  "description": "Estimated 1RM and load per lift over time, weekly volume per muscle.",
+  "schemaVersion": 2,
+  "refreshTime": 300,
+  "timeWindowStart": "qr-now-90d",
+  "timeWindowEnd": "qr-now",
+  "charts": [
+    {
+      "id": "c1",
+      "type": "Note",
+      "text": "Estimated 1RM = Epley on each set (load × (1 + real reps / 30)); the best set of the day is plotted. Assessment 1RMs (4 Dec 2026): **squat 124 · row 103 · bench 67 · shoulder press 37 kg**."
+    },
+    {
+      "id": "c2",
+      "type": "TimeSeries",
+      "name": "Estimated 1RM, main lifts",
+      "query": {
+        "apl": "['speediance'] | where kind == \"set\" and exercise in (\"Barbell Squat\", \"Barbell Bench Press\", \"Seated Barbell Shoulder Press\", \"Barbell Bent Over Row\", \"Barbell Romanian Deadlift\", \"Seated Barbell Lat Pulldown\", \"Barbell Hip Thrust\") | summarize est_1rm = max(est_1rm) by bin(_time, 1d), exercise",
+        "queryOptions": {
+          "timeSeriesVariant": "line",
+          "displayNull": "span"
+        }
+      }
+    },
+    {
+      "id": "c3",
+      "type": "TimeSeries",
+      "name": "Working weight (top set per day)",
+      "query": {
+        "apl": "['speediance'] | where kind == \"set\" | summarize weight = max(weight) by bin(_time, 1d), exercise",
+        "queryOptions": {
+          "timeSeriesVariant": "line",
+          "displayNull": "span"
+        }
+      }
+    },
+    {
+      "id": "c4",
+      "type": "TimeSeries",
+      "name": "Weekly sets per muscle",
+      "query": {
+        "apl": "['speediance'] | where kind == \"set\" | summarize sets = count() by bin(_time, 7d), muscle",
+        "queryOptions": {
+          "timeSeriesVariant": "bars",
+          "displayNull": "span"
+        }
+      }
+    },
+    {
+      "id": "c5",
+      "type": "Table",
+      "name": "Lift summary",
+      "query": {
+        "apl": "['speediance'] | where kind == \"set\" | summarize sessions = dcount(training_id), sets = count(), reps = sum(real_reps), best_1rm = max(est_1rm), top_weight = max(weight), volume = sum(volume), avg_velocity_loss = round(avg(velocity_loss_pct), 1) by exercise, muscle | order by volume desc"
+      }
+    },
+    {
+      "id": "c6",
+      "type": "Table",
+      "name": "Speediance's own form scores (average)",
+      "query": {
+        "apl": "['speediance'] | where kind == \"exercise\" | summarize sessions = count(), total = round(avg(score_total), 1), rom_stability = round(avg(score_romStability), 1), force_control = round(avg(score_forceControl), 1), balance = round(avg(score_leftRightBalance), 1) by exercise | order by total desc"
+      }
+    }
+  ],
+  "layout": [
+    {
+      "i": "c1",
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 2
+    },
+    {
+      "i": "c2",
+      "x": 0,
+      "y": 2,
+      "w": 12,
+      "h": 7
+    },
+    {
+      "i": "c3",
+      "x": 0,
+      "y": 9,
+      "w": 6,
+      "h": 7
+    },
+    {
+      "i": "c4",
+      "x": 6,
+      "y": 9,
+      "w": 6,
+      "h": 7
+    },
+    {
+      "i": "c5",
+      "x": 0,
+      "y": 16,
+      "w": 12,
+      "h": 7
+    },
+    {
+      "i": "c6",
+      "x": 0,
+      "y": 23,
+      "w": 12,
+      "h": 6
+    }
+  ]
+}
