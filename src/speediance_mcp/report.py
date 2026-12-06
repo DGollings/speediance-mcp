@@ -580,8 +580,11 @@ def render(s: dict, *, generated: dt.datetime) -> str:
                  '<table><thead><tr><th>Exercise</th><th class="num">Diff</th><th></th><th>Shorter side</th></tr>'
                  '</thead><tbody>' + ("".join(rows) or '<tr><td colspan="4" class="empty">No data yet.</td></tr>')
                  + "</tbody></table>"
-                 + (f'<p class="sub note">Left out, because the cables don\'t move together on them (held still or '
-                    f'pulled one at a time): {_e(", ".join(s["balance_skipped"]))}.</p>' if s["balance_skipped"] else "")
+                 + (f'<details class="sub note"><summary>{len(s["balance_skipped"])} exercise'
+                    f'{"s" if len(s["balance_skipped"]) != 1 else ""} left out</summary>'
+                    'The cables don\'t move together on these (held still, or pulled one at a time), so there is no '
+                    'left/right to compare: ' + _e(", ".join(s["balance_skipped"])) + '.</details>'
+                    if s["balance_skipped"] else "")
                  + "</section>")
 
     avg = [(x["_local"], x["avg_hr"], f"{x['_local']:%d %b %H:%M} {x.get('session_title') or ''}: avg {x['avg_hr']} bpm")
@@ -730,6 +733,7 @@ tr.done td { font-weight: 600; }
 .fill.s1 { background: var(--s1); } .fill.s2 { background: var(--s2); } .fill.s6 { background: var(--s6); } .fill.s7 { background: var(--s7); }
 .empty { color: var(--ink-2); font-size: 13px; }
 .note { margin: 10px 0 0; }
+.note summary { cursor: pointer; width: fit-content; }
 #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--surface); font-size: 12px;
   padding: 5px 8px; border-radius: 6px; max-width: 320px; opacity: 0; transition: opacity .08s; z-index: 9; }
 @media (max-width: 520px) { main { grid-template-columns: 1fr; } }
