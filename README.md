@@ -466,12 +466,20 @@ body-metric snapshots. It only fetches what it hasn't archived and never deletes
 `coaching-memory.db` next to it, a copy of the coaching memory. The archive is `archive.db` in the data folder,
 or wherever `SPEEDIANCE_MCP_ARCHIVE` points: for example a folder you back up.
 
+**Training report.** Each sync also rebuilds `training-report.html` next to the archive (or run
+`speediance-mcp report`, which needs no network): one self-contained page covering all time, with level and XP,
+streaks, a calendar of training days, estimated 1RM per lift, weekly volume and effort, sets per body part,
+left/right balance, heart rate, bodyweight, trophies and personal records. It needs no server or internet; open it
+in any browser. Each session is digested once and cached in the archive, so a rebuild over years of data takes
+well under a second.
+
 **Axiom (optional).** Put `{"token": "xaat-…", "dataset": "speediance", "url": "https://us-east-1.aws.edge.axiom.co"}`
 in `axiom.json` in the data folder (owner-only, like the credentials), or set `AXIOM_TOKEN` / `AXIOM_DATASET` /
 `AXIOM_URL`. Each sync then also sends what Axiom doesn't have yet as flat events with a `kind`: `session`,
 `exercise`, `set` (load, estimated 1RM, velocity loss, effort, range of motion, balance), `rep` (at the moment
 it was done, per-cable range and speed), `hr` (each heart-rate sample) and `body` (weight, BMI, steps…).
-What was sent is recorded in the archive, so nothing is sent twice.
+What was sent is recorded in the archive, so nothing is sent twice. Axiom's free plan keeps 30 days, so the
+report is the all-time view.
 
 Nothing is sent anywhere except Speediance's own servers. Requests are paced at one per second.
 

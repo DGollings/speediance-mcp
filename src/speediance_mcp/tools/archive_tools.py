@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import httpx2
 
-from .. import axiom
+from .. import axiom, report
 from ..archive import MEMORY_COPY, Archive, archive_path, copy_database
 from ..speediance.client import SpeedianceError
 from ..speediance.parsing import find_uuid
@@ -17,7 +17,10 @@ def sync_archive(app, full: bool = False) -> dict:
     It never deletes from the archive. Run it after reviewing a session so the archive stays current.
     When Axiom is configured (axiom.json in the data dir), new sessions and body measurements are also
     sent to the Axiom dataset as session / exercise / set / rep / hr / body events (`axiom` in the reply).
-    A session that fails to fetch is listed under `failed` and retried on the next sync. Keyed on
+    Each sync also rebuilds `training-report.html` next to the archive (`report` in the reply): an
+    all-time HTML report (level, streaks, calendar, estimated 1RM per lift, weekly volume and effort,
+    sets per body part, left/right balance, heart rate, bodyweight, trophies, records) that opens in any
+    browser without a server. A session that fails to fetch is listed under `failed` and retried on the next sync. Keyed on
     trainingId, so re-running is idempotent; a full sync never replaces an archived session's detail with
     an empty answer (listed under keptOlderCopy)."""
     archive = Archive(archive_path(app.home))
@@ -49,22 +52,32 @@ def sync_archive(app, full: bool = False) -> dict:
         memory_copy = archive.path.parent / MEMORY_COPY
         app.memory  # opens (and so creates) the database before it is copied
         copied = copy_database(app.home / "speediance-mcp.db", memory_copy)
+        try:
+            muscles = axiom.muscle_map(library_items(app))
+            archive.store_snapshot(report.MUSCLES_SNAPSHOT, today, muscles)
+        except SpeedianceError:
+            muscles = {}
         result = {"path": str(archive.path), "added": added, "failed": failed, "keptOlderCopy": kept,
                   "snapshots": snapshots,
                   "coachingMemoryCopy": str(memory_copy) if copied else None, "totals": archive.counts()}
+        result["report"] = _write_report(archive)
         config = axiom.settings(app.home)
         if config:
-            result["axiom"] = _export_to_axiom(app, archive, config)
+            result["axiom"] = _export_to_axiom(app, archive, config, muscles)
         return result
     finally:
         archive.close()
 
 
-def _export_to_axiom(app, archive: Archive, config: dict) -> dict:
+def _write_report(archive: Archive) -> str | dict:
+    """Rebuild training-report.html next to the archive; a report bug must never fail the sync."""
     try:
-        muscles = axiom.muscle_map(library_items(app))
-    except SpeedianceError:
-        muscles = {}
+        return str(report.write(archive.db, archive.path.parent / report.REPORT_FILE))
+    except Exception as exc:  # noqa: BLE001
+        return {"error": f"{type(exc).__name__}: {exc}"}
+
+
+def _export_to_axiom(app, archive: Archive, config: dict, muscles: dict) -> dict:
     http = httpx2.Client(timeout=60, transport=getattr(app, "_axiom_transport", None))
     try:
         return axiom.export(archive.db, axiom.AxiomSink(config, http), muscles)

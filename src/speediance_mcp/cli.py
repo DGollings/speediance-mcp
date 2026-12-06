@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import getpass
 import sys
+from pathlib import Path
 
 from . import __version__
 from .config import clear_credentials, load_credentials, save_credentials
@@ -53,6 +54,8 @@ def _parser() -> argparse.ArgumentParser:
                           help="Store only the session token; run `speediance-mcp login` again when it expires.")
     sync = sub.add_parser("sync", help="Copy every session into the local archive ($SPEEDIANCE_MCP_ARCHIVE).")
     sync.add_argument("--full", action="store_true", help="Refetch every session, not only new ones.")
+    rep = sub.add_parser("report", help="Rebuild training-report.html from the local archive (no network).")
+    rep.add_argument("--out", help="Where to write it (default: next to the archive).")
     sub.add_parser("logout", help="Sign out and delete stored credentials.")
     sub.add_parser("status", help="Show the signed-in account and data directory.")
     sub.add_parser("revoke", help="Remote mode: disconnect claude.ai and every other remote client.")
@@ -72,6 +75,8 @@ def main(argv=None) -> int:
         return _revoke()
     if command == "sync":
         return _sync(args)
+    if command == "report":
+        return _report(args)
     return _status()
 
 
@@ -177,6 +182,11 @@ def _sync(args) -> int:
     elif sent:
         print(f"Axiom: sent {sent['events']} event(s) from {len(sent['sessions'])} session(s) and "
               f"{sent['bodyMeasurements']} body measurement(s) to dataset {sent['dataset']}.")
+    built = result.get("report")
+    if isinstance(built, dict):
+        print(f"Report: {built['error']}", file=sys.stderr)
+    elif built:
+        print(f"Report: {built}")
     for failure in result["failed"]:
         print(f"  failed {failure['trainingId']}: {failure['error']} (retried next sync)", file=sys.stderr)
     return 1 if result["failed"] else 0
@@ -207,4 +217,17 @@ def _status() -> int:
                      f"Device type: {creds.device_type}", f"Client type: {creds.client_type}",
                      f"Language: {resolve_language(creds.language)}",
                      f"Password remembered: {'yes' if creds.password else 'no'}", f"Data directory: {home}"]))
+    return 0
+
+
+def _report(args) -> int:
+    from . import report
+    from .archive import Archive, archive_path
+    from .paths import data_dir
+    archive = Archive(archive_path(data_dir()))
+    try:
+        target = Path(args.out).expanduser() if args.out else archive.path.parent / report.REPORT_FILE
+        print(report.write(archive.db, target))
+    finally:
+        archive.close()
     return 0
