@@ -94,9 +94,9 @@
     {
       "id": "c10",
       "type": "TimeSeries",
-      "name": "Daily steps and dietary intake",
+      "name": "Daily steps",
       "query": {
-        "apl": "['speediance'] | where kind == \"body\" and metric in (\"steps\", \"aiDietaryIntake\") | summarize value = max(value) by bin(_time, 1d), metric",
+        "apl": "['speediance'] | where kind == \"body\" and metric == \"steps\" | summarize steps = max(value) by bin(_time, 1d)",
         "queryOptions": {
           "timeSeriesVariant": "bars",
           "displayNull": "span"

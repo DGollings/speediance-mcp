@@ -247,8 +247,9 @@ def heart_and_body():
             "| project _time, block, session_title, avg_hr, max_hr, min_hr, minutes, calories | order by _time desc", w=6, h=7)
     d.series("Body weight", f'{D} | where kind == "body" and metric == "weight" '
              "| summarize weight = max(value) by bin(_time, 1d)", w=6, h=7)
-    d.series("Daily steps and dietary intake", f'{D} | where kind == "body" and metric in ("steps", "aiDietaryIntake") '
-             "| summarize value = max(value) by bin(_time, 1d), metric", w=12, h=6, variant="bars")
+    # Not aiDietaryIntake: with no food logged anywhere it is Speediance's own estimate, not a measurement.
+    d.series("Daily steps", f'{D} | where kind == "body" and metric == "steps" '
+             "| summarize steps = max(value) by bin(_time, 1d)", w=12, h=6, variant="bars")
     d.write("heart-body.json")
 
 
