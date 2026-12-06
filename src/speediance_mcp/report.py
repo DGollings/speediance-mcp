@@ -226,11 +226,15 @@ def summarize(data: dict, today: dt.date) -> dict:
     muscle_rows = sorted(((p, now_, before / weeks_before if weeks_before else None)
                           for p, (now_, before) in parts.items()), key=lambda r: -(r[1] + (r[2] or 0)))
 
-    # Left/right: how often each side travels shorter, and by how much on average.
-    balance = []
+    # Left/right: how often each side travels shorter, and by how much on average. Left out: moves
+    # whose cable data can't be compared side to side (handles held still, or pulled one at a time).
+    balance, unreliable = [], []
     for name, ex_sets in by_ex.items():
         diffs = [s for s in ex_sets if s.get("rom_diff_pct") is not None and s.get("shorter_side")]
         if not diffs:
+            continue
+        if unreliable_cables(ex_sets):
+            unreliable.append(name)
             continue
         sides = Counter(s["shorter_side"] for s in diffs)
         balance.append({"exercise": name, "sets": len(diffs), "left": sides.get("left", 0),
@@ -246,8 +250,22 @@ def summarize(data: dict, today: dt.date) -> dict:
             "reps": rep_count, "tonnes": sum(s.get("volume") or 0 for s in sessions) / 1000,
             "hours": sum(s.get("minutes") or 0 for s in sessions) / 60, "lifts": lifts, "prs": prs,
             "weeks": weeks, "tonnes_by_week": tonnes, "effort": effort, "muscles": muscle_rows,
-            "weeks_before": weeks_before, "balance": balance, "hr_sessions": hr_sessions, "hr_max": hr_max,
+            "weeks_before": weeks_before, "balance": balance, "balance_skipped": sorted(unreliable), "hr_sessions": hr_sessions, "hr_max": hr_max,
             "goals": goals, "body": data["body"], "unit": next((s.get("unit") for s in sessions if s.get("unit")), "kg")}
+
+
+UNRELIABLE_SHARE = 0.35
+
+
+def unreliable_cables(sets: list[dict]) -> bool:
+    """True when an exercise's rep data says the cables don't move together: across all its sets, at least
+    35% of reps are ghost, partial or one-sided. That is the signature of anchor moves (handles held still
+    while the body moves) and alternating single-cable pulls; real lifts stay well under it (worst seen:
+    ~20% on a fatigued shoulder press), even though one bad set can pass 35% on its own."""
+    reps = sum(s.get("reps") or 0 for s in sets)
+    flagged = sum((s.get("ghost_reps") or 0) + (s.get("partial_reps") or 0) + (s.get("incomplete_side_reps") or 0)
+                  for s in sets)
+    return bool(reps) and flagged / reps >= UNRELIABLE_SHARE
 
 
 def _goals(sessions, days, reps, by_ex, bpm, zone) -> list[dict]:
@@ -561,7 +579,10 @@ def render(s: dict, *, generated: dt.datetime) -> str:
                  'between the cables (bar out of 30%), and which side travels shorter most often.</p>'
                  '<table><thead><tr><th>Exercise</th><th class="num">Diff</th><th></th><th>Shorter side</th></tr>'
                  '</thead><tbody>' + ("".join(rows) or '<tr><td colspan="4" class="empty">No data yet.</td></tr>')
-                 + "</tbody></table></section>")
+                 + "</tbody></table>"
+                 + (f'<p class="sub note">Left out, because the cables don\'t move together on them (held still or '
+                    f'pulled one at a time): {_e(", ".join(s["balance_skipped"]))}.</p>' if s["balance_skipped"] else "")
+                 + "</section>")
 
     avg = [(x["_local"], x["avg_hr"], f"{x['_local']:%d %b %H:%M} {x.get('session_title') or ''}: avg {x['avg_hr']} bpm")
            for x in s["hr_sessions"]]
@@ -708,6 +729,7 @@ tr.done td { font-weight: 600; }
 .meter .fill { display: block; height: 100%; border-radius: 4px; }
 .fill.s1 { background: var(--s1); } .fill.s2 { background: var(--s2); } .fill.s6 { background: var(--s6); } .fill.s7 { background: var(--s7); }
 .empty { color: var(--ink-2); font-size: 13px; }
+.note { margin: 10px 0 0; }
 #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--surface); font-size: 12px;
   padding: 5px 8px; border-radius: 6px; max-width: 320px; opacity: 0; transition: opacity .08s; z-index: 9; }
 @media (max-width: 520px) { main { grid-template-columns: 1fr; } }

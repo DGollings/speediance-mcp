@@ -38,6 +38,15 @@ class TestPieces(unittest.TestCase):
         self.assertEqual(report.max_hr({"birthday": "1983-08-29 18:00:00"}, D(2026, 12, 6)), 177)
         self.assertEqual(report.max_hr({}, D(2026, 12, 6)), 177)
 
+    def test_anchor_and_alternating_moves_are_unreliable_for_balance(self):
+        dead_bug = [{"reps": 10, "ghost_reps": 2, "incomplete_side_reps": 4},
+                    {"reps": 10, "incomplete_side_reps": 8}]
+        # One rough set (40%) doesn't condemn a real lift whose other sets are clean.
+        close_grip = [{"reps": 10, "partial_reps": 3, "incomplete_side_reps": 1}, {"reps": 10}, {"reps": 10}]
+        self.assertTrue(report.unreliable_cables(dead_bug))
+        self.assertFalse(report.unreliable_cables(close_grip))
+        self.assertFalse(report.unreliable_cables([]))
+
     def test_ticks_cover_the_range(self):
         ticks = report._ticks(57, 68)
         self.assertLessEqual(ticks[0], 57)
