@@ -210,21 +210,20 @@ def summarize(data: dict, today: dt.date) -> dict:
         key = "near failure" if band.startswith("near failure") else band
         effort[monday(s["_local"].date())][key] += 1
 
-    # Hard sets per body part: this week and the average of the four weeks before it.
+    # Weekly sets per muscle: every working set counts once, for the muscle it mainly trains.
     this_week = monday(today)
-    parts = defaultdict(lambda: [0, 0])
-    for s in sets:
-        if (s.get("real_reps") or 0) < 1:
+    last_week = this_week - dt.timedelta(days=7)
+    parts: dict[str, dict] = defaultdict(lambda: {"now": 0, "last": 0, "nowEx": Counter(), "lastEx": Counter()})
+    for st in sets:
+        if (st.get("real_reps") or 0) < 1:
             continue
-        part = s.get("body_part") or "unmapped"
-        w = monday(s["_local"].date())
-        if w == this_week:
-            parts[part][0] += 1
-        elif 0 < (this_week - w).days <= 28:
-            parts[part][1] += 1
-    weeks_before = min(4, max(0, (this_week - first_week).days // 7))
-    muscle_rows = sorted(((p, now_, before / weeks_before if weeks_before else None)
-                          for p, (now_, before) in parts.items()), key=lambda r: -(r[1] + (r[2] or 0)))
+        w = monday(st["_local"].date())
+        slot = "now" if w == this_week else "last" if w == last_week else None
+        if slot:
+            row = parts[st.get("body_part") or "unmapped"]
+            row[slot] += 1
+            row[slot + "Ex"][st["exercise"]] += 1
+    muscle_rows = sorted(({"part": k, **v} for k, v in parts.items()), key=lambda r: (-r["now"], -r["last"], r["part"]))
 
     # Left/right: how often each side travels shorter, and by how much on average. Left out: moves
     # whose cable data can't be compared side to side (handles held still, or pulled one at a time).
@@ -249,8 +248,7 @@ def summarize(data: dict, today: dt.date) -> dict:
             "level": lvl, "level_from": lvl_from, "level_to": lvl_to, "streak": current, "longest": longest,
             "reps": rep_count, "tonnes": sum(s.get("volume") or 0 for s in sessions) / 1000,
             "hours": sum(s.get("minutes") or 0 for s in sessions) / 60, "lifts": lifts, "prs": prs,
-            "weeks": weeks, "tonnes_by_week": tonnes, "effort": effort, "muscles": muscle_rows,
-            "weeks_before": weeks_before, "balance": balance, "balance_skipped": sorted(unreliable), "hr_sessions": hr_sessions, "hr_max": hr_max,
+            "weeks": weeks, "tonnes_by_week": tonnes, "effort": effort, "muscles": muscle_rows, "balance": balance, "balance_skipped": sorted(unreliable), "hr_sessions": hr_sessions, "hr_max": hr_max,
             "goals": goals, "body": data["body"], "unit": next((s.get("unit") for s in sessions if s.get("unit")), "kg")}
 
 
@@ -493,6 +491,17 @@ def heatmap(days: Counter, titles: dict, today: dt.date) -> str:
     return "".join(out)
 
 
+RANGE_MAX = 25
+
+
+def range_meter(sets: int, low: int = 10, high: int = 20) -> str:
+    """A bar on a 0–25 scale with the 10–20 growth zone shaded behind it."""
+    pct = max(0.0, min(100.0, 100 * sets / RANGE_MAX))
+    return (f'<span class="meter range"><span class="zone" style="left:{100 * low / RANGE_MAX:.0f}%;'
+            f'width:{100 * (high - low) / RANGE_MAX:.0f}%"></span><span class="fill s1" style="width:{pct:.1f}%">'
+            '</span></span>')
+
+
 def meter(value: float, goal: float, cls="s1") -> str:
     pct = 0 if not goal else max(0.0, min(100.0, 100 * value / goal))
     return f'<span class="meter"><span class="fill {cls}" style="width:{pct:.1f}%"></span></span>'
@@ -560,15 +569,24 @@ def render(s: dict, *, generated: dt.datetime) -> str:
                                   ("near failure", "near failure")], ["e1", "e2", "e3"]) + "</section>")
 
     rows = []
-    for part, now_, avg in s["muscles"]:
-        avg_txt = f"{avg:.1f}" if avg is not None else "–"
-        rows.append(f'<tr><td>{_e(part)}</td><td class="num">{now_}</td><td>{meter(now_, 20)}</td>'
-                    f'<td class="num">{avg_txt}</td></tr>')
-    parts.append('<section class="card"><h2>Sets per body part</h2><p class="sub">Working sets this week '
-                 '(bar out of 20; 10–20 a week grows muscle)' + (f' and the weekly average of the {s["weeks_before"]} weeks before'
-                                                    if s["weeks_before"] else "") + '.</p><table><thead><tr><th>Body part</th><th class="num">This week</th><th></th>'
-                 '<th class="num">Avg / wk</th></tr></thead><tbody>'
-                 + ("".join(rows) or '<tr><td colspan="4" class="empty">No data yet.</td></tr>') + "</tbody></table></section>")
+    for m in s["muscles"]:
+        tip = "; ".join(f"{label}: " + ", ".join(f"{ex} ×{n}" for ex, n in m[key].most_common())
+                        for label, key in (("This week", "nowEx"), ("Last week", "lastEx")) if m[key])
+        rows.append(f'<tr data-tip="{_e(tip)}"><td>{_e(m["part"])}</td><td class="num">{m["now"]}</td>'
+                    f'<td>{range_meter(m["now"])}</td><td class="num">{m["last"]}</td></tr>')
+    total_now = sum(m["now"] for m in s["muscles"])
+    total_last = sum(m["last"] for m in s["muscles"])
+    weekday = s["today"].strftime("%A")
+    parts.append('<section class="card"><h2>Weekly sets per muscle</h2><p class="sub">Every working set (at least one '
+                 'real rep) counts once, for the muscle that exercise mainly trains, from any exercise: bench counts '
+                 'for chest, not triceps. Muscle grows best at <b>10–20 sets per muscle per week</b> (the shaded '
+                 f'zone). The week runs Monday to Sunday, so “this week” fills up as it goes (today is {weekday}). '
+                 'Hover a row to see which exercises counted.</p>'
+                 '<table><thead><tr><th>Muscle</th><th class="num">This week</th><th class="rangehead">'
+                 '<span>0</span><span>10</span><span>20</span></th><th class="num">Last week</th></tr></thead><tbody>'
+                 + ("".join(rows) or '<tr><td colspan="4" class="empty">No data yet.</td></tr>')
+                 + f'</tbody><tfoot><tr><td>All sets</td><td class="num">{total_now}</td><td></td>'
+                   f'<td class="num">{total_last}</td></tr></tfoot></table></section>')
 
     rows = []
     for b in s["balance"]:
@@ -732,6 +750,15 @@ tr.done td { font-weight: 600; }
 .meter .fill { display: block; height: 100%; border-radius: 4px; }
 .fill.s1 { background: var(--s1); } .fill.s2 { background: var(--s2); } .fill.s6 { background: var(--s6); } .fill.s7 { background: var(--s7); }
 .empty { color: var(--ink-2); font-size: 13px; }
+.meter.range { position: relative; overflow: visible; }
+.meter.range .fill { position: relative; }
+.meter.range .zone { position: absolute; top: -3px; bottom: -3px; background: var(--s6); opacity: .18; border-radius: 3px; }
+th.rangehead { position: relative; min-width: 80px; }
+th.rangehead span { position: absolute; bottom: 4px; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+th.rangehead span:nth-child(1) { left: 6px; transform: none; } th.rangehead span:nth-child(2) { left: calc(6px + (100% - 12px) * .4); }
+th.rangehead span:nth-child(3) { left: calc(6px + (100% - 12px) * .8); }
+tfoot td { font-weight: 600; border-bottom: none; }
+tr[data-tip] { cursor: default; }
 .note { margin: 10px 0 0; }
 .note summary { cursor: pointer; width: fit-content; }
 #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--surface); font-size: 12px;

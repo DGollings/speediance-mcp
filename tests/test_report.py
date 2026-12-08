@@ -83,7 +83,7 @@ class TestReport(unittest.TestCase):
         data = report.summarize(report.load(archive.db, tz=dt.timezone.utc), D(2026, 12, 6))
         self.assertEqual(len(data["days"]), 2)
         self.assertEqual(data["streak"], 2)
-        self.assertEqual([m[0] for m in data["muscles"]], ["Shoulders"])
+        self.assertEqual([(m["part"], m["now"]) for m in data["muscles"]], [("Shoulders", 4)])
         # One record per exercise per day at most: the first day is the baseline.
         per_day = {(p["when"].date(), p["exercise"]) for p in data["prs"]}
         self.assertEqual(len(per_day), len(data["prs"]))
