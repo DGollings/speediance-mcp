@@ -27,6 +27,45 @@ EFFORT_BANDS = [("well short", "well short of failure"), ("a few in reserve", "m
                 ("near failure", "near failure")]
 
 
+# Rough strength standards for men, as multiples of bodyweight for an estimated 1RM: the thresholds for
+# beginner, novice, intermediate, advanced and elite, in the style of crowd-sourced tables such as
+# Strength Level's (read at ~90-100 kg bodyweight). Keyed by Speediance group id. They describe free
+# barbells; the machine's cables are close but not identical (no bar to balance, no momentum to borrow).
+# Women's standards are not in here yet, so the section only shows for men (profile sex 0).
+LEVELS = ("Beginner", "Novice", "Intermediate", "Advanced", "Elite")
+STANDARDS = {
+    57: ("Squat", (0.75, 1.1, 1.5, 2.05, 2.6)),
+    116: ("Bench press", (0.6, 0.85, 1.15, 1.5, 1.9)),
+    536: ("Shoulder press (seated)", (0.38, 0.53, 0.73, 0.97, 1.25)),
+    321: ("Bent-over row", (0.47, 0.68, 0.95, 1.3, 1.7)),
+    416: ("Lat pulldown", (0.47, 0.66, 0.92, 1.24, 1.6)),
+}
+STANDARDS_WINDOW_DAYS = 42
+
+
+def strength_levels(sets: list[dict], bodyweight: float | None, sex, today: dt.date) -> list[dict]:
+    """Each standard lift's best estimated 1RM over the last six weeks, against the bodyweight bands."""
+    if not bodyweight or sex != 0:
+        return []
+    since = today - dt.timedelta(days=STANDARDS_WINDOW_DAYS)
+    best: dict[int, float] = {}
+    for st in sets:
+        gid, est = st.get("group_id"), st.get("est_1rm")
+        if gid in STANDARDS and est and st["_local"].date() >= since:
+            best[gid] = max(best.get(gid, 0.0), est)
+    rows = []
+    for gid, (name, bands) in STANDARDS.items():
+        if gid not in best:
+            continue
+        ratio = best[gid] / bodyweight
+        reached = sum(1 for b in bands if ratio >= b)
+        label = LEVELS[reached - 1] if reached else "Below beginner"
+        nxt = bands[reached] * bodyweight if reached < len(bands) else None
+        rows.append({"lift": name, "est": best[gid], "ratio": ratio, "level": label, "bands": bands,
+                     "next": (LEVELS[reached], nxt) if nxt else None})
+    return rows
+
+
 # ---------------------------------------------------------------- data
 
 CACHE_VERSION = 1  # bump when what `_digest` keeps, or how events are derived, changes
@@ -241,6 +280,10 @@ def summarize(data: dict, today: dt.date) -> dict:
                         "avg": sum(s["rom_diff_pct"] for s in diffs) / len(diffs)})
     balance.sort(key=lambda b: -b["avg"])
 
+    weights = sorted(v for (metric, _), v in data["body"].items() if metric == "weight")
+    bodyweight = weights[-1][1] if weights else data["profile"].get("weight")
+    standards = strength_levels(sets, bodyweight, data["profile"].get("sex"), today)
+
     hr_sessions = [s for s in sessions if s.get("avg_hr")]
     zone = round(hr_max * 0.7)
     goals = _goals(sessions, days, rep_count, by_ex, data["bpm"], zone)
@@ -249,7 +292,7 @@ def summarize(data: dict, today: dt.date) -> dict:
             "reps": rep_count, "tonnes": sum(s.get("volume") or 0 for s in sessions) / 1000,
             "hours": sum(s.get("minutes") or 0 for s in sessions) / 60, "lifts": lifts, "prs": prs,
             "weeks": weeks, "tonnes_by_week": tonnes, "effort": effort, "muscles": muscle_rows, "balance": balance, "balance_skipped": sorted(unreliable), "hr_sessions": hr_sessions, "hr_max": hr_max,
-            "goals": goals, "body": data["body"], "unit": next((s.get("unit") for s in sessions if s.get("unit")), "kg")}
+            "goals": goals, "body": data["body"], "standards": standards, "bodyweight": bodyweight, "unit": next((s.get("unit") for s in sessions if s.get("unit")), "kg")}
 
 
 UNRELIABLE_SHARE = 0.35
@@ -502,6 +545,14 @@ def range_meter(sets: int, low: int = 10, high: int = 20) -> str:
             '</span></span>')
 
 
+def band_meter(ratio: float, bands: tuple) -> str:
+    """A bar out to a bit past elite, with a tick at each level's threshold."""
+    top = bands[-1] * 1.1
+    ticks = "".join(f'<span class="tick" style="left:{100 * b / top:.1f}%"></span>' for b in bands)
+    return (f'<span class="meter bands"><span class="fill s1" style="width:{min(100.0, 100 * ratio / top):.1f}%">'
+            f'</span>{ticks}</span>')
+
+
 def meter(value: float, goal: float, cls="s1") -> str:
     pct = 0 if not goal else max(0.0, min(100.0, 100 * value / goal))
     return f'<span class="meter"><span class="fill {cls}" style="width:{pct:.1f}%"></span></span>'
@@ -556,6 +607,22 @@ def render(s: dict, *, generated: dt.datetime) -> str:
     parts.append('<section class="card wide"><h2>Strength</h2><p class="sub">Estimated 1RM (Epley, real reps only) '
                  'per training day. Dual-handle moves log both cables together; the machine tops out at 100 kg, so '
                  f'1RMs above that are estimates only.</p><div class="grid">{"".join(lifts) or "<p class=empty>No data yet.</p>"}</div></section>')
+
+    if s["standards"]:
+        rows = []
+        for r in s["standards"]:
+            bands = ", ".join(f"{n} {b:g}× ({_fmt(b * s['bodyweight'])} {unit})" for n, b in zip(LEVELS, r["bands"]))
+            nxt = (f'{r["next"][0]} at {_fmt(r["next"][1])} {unit}' if r["next"] else "top of the table")
+            rows.append(f'<tr data-tip="{_e(bands)}"><td>{_e(r["lift"])}</td><td class="num">{_fmt(r["est"])}</td>'
+                        f'<td class="num">{r["ratio"]:.2f}×</td><td>{band_meter(r["ratio"], r["bands"])}</td>'
+                        f'<td>{_e(r["level"])}</td><td class="sub">{_e(nxt)}</td></tr>')
+        parts.append('<section class="card wide"><h2>Strength level</h2><p class="sub">Your best estimated 1RM of '
+                     f'the last six weeks as a multiple of bodyweight ({_fmt(s["bodyweight"])} {unit}), against rough '
+                     'standards for men (crowd-sourced tables like Strength Level\'s). Ticks mark beginner, novice, '
+                     'intermediate, advanced and elite. Ballpark only: the tables are for free barbells, and 1RMs '
+                     'estimated from sets of 10+ reps are loose (±10%). Hover a row for the thresholds.</p>'
+                     '<table><thead><tr><th>Lift</th><th class="num">Est. 1RM</th><th class="num">× bodyweight</th>'
+                     '<th></th><th>Level</th><th>Next</th></tr></thead><tbody>' + "".join(rows) + "</tbody></table></section>")
 
     weekly = [(w, s["tonnes_by_week"].get(w, 0.0), f"Week of {_day(w)}: {_fmt(s['tonnes_by_week'].get(w, 0.0))} t")
               for w in s["weeks"][-52:]]
@@ -751,6 +818,8 @@ tr.done td { font-weight: 600; }
 .fill.s1 { background: var(--s1); } .fill.s2 { background: var(--s2); } .fill.s6 { background: var(--s6); } .fill.s7 { background: var(--s7); }
 .empty { color: var(--ink-2); font-size: 13px; }
 .meter.range { position: relative; overflow: visible; }
+.meter.bands { position: relative; overflow: visible; }
+.meter.bands .tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink-2); opacity: .55; border-radius: 1px; }
 .meter.range .fill { position: relative; }
 .meter.range .zone { position: absolute; top: -3px; bottom: -3px; background: var(--s6); opacity: .18; border-radius: 3px; }
 th.rangehead { position: relative; min-width: 80px; }

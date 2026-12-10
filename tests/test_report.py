@@ -47,6 +47,21 @@ class TestPieces(unittest.TestCase):
         self.assertFalse(report.unreliable_cables(close_grip))
         self.assertFalse(report.unreliable_cables([]))
 
+    def test_strength_levels_against_bodyweight(self):
+        when = dt.datetime(2026, 12, 9, 20, 0)
+        sets = [{"group_id": 116, "est_1rm": 66.7, "_local": when},
+                {"group_id": 57, "est_1rm": 124.0, "_local": when},
+                {"group_id": 536, "est_1rm": 50.0, "_local": when - dt.timedelta(days=60)},  # too old
+                {"group_id": 999, "est_1rm": 80.0, "_local": when}]  # not a standard lift
+        rows = {r["lift"]: r for r in report.strength_levels(sets, 95.0, 0, D(2026, 12, 10))}
+        self.assertEqual(set(rows), {"Bench press", "Squat"})
+        self.assertEqual(rows["Bench press"]["level"], "Beginner")
+        self.assertEqual(rows["Bench press"]["next"][0], "Novice")
+        self.assertAlmostEqual(rows["Bench press"]["next"][1], 0.85 * 95)
+        self.assertEqual(rows["Squat"]["level"], "Novice")
+        self.assertEqual(report.strength_levels(sets, 95.0, 1, D(2026, 12, 10)), [])  # no women's table yet
+        self.assertEqual(report.strength_levels(sets, None, 0, D(2026, 12, 10)), [])
+
     def test_ticks_cover_the_range(self):
         ticks = report._ticks(57, 68)
         self.assertLessEqual(ticks[0], 57)
