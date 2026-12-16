@@ -58,7 +58,13 @@ class TestPieces(unittest.TestCase):
         self.assertEqual(rows["Bench press"]["level"], "Beginner")
         self.assertEqual(rows["Bench press"]["next"][0], "Novice")
         self.assertAlmostEqual(rows["Bench press"]["next"][1], 0.85 * 95)
+        self.assertAlmostEqual(rows["Bench press"]["progress"], (66.7 / 95 - 0.6) / 0.25)
+        self.assertAlmostEqual(rows["Bench press"]["to_go"], 0.85 * 95 - 66.7)
         self.assertEqual(rows["Squat"]["level"], "Novice")
+        self.assertAlmostEqual(rows["Squat"]["progress"], (124 / 95 - 1.1) / 0.4)
+        below = report.strength_levels([{"group_id": 116, "est_1rm": 28.5, "_local": when}], 95.0, 0, D(2026, 12, 10))
+        self.assertEqual(below[0]["level"], "Below beginner")
+        self.assertAlmostEqual(below[0]["progress"], 0.5)  # counted from zero up to beginner
         self.assertEqual(report.strength_levels(sets, 95.0, 1, D(2026, 12, 10)), [])  # no women's table yet
         self.assertEqual(report.strength_levels(sets, None, 0, D(2026, 12, 10)), [])
 

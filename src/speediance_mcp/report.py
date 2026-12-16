@@ -61,8 +61,12 @@ def strength_levels(sets: list[dict], bodyweight: float | None, sex, today: dt.d
         reached = sum(1 for b in bands if ratio >= b)
         label = LEVELS[reached - 1] if reached else "Below beginner"
         nxt = bands[reached] * bodyweight if reached < len(bands) else None
+        # How far through the current level: from its threshold (0 below beginner) to the next one.
+        floor = bands[reached - 1] if reached else 0.0
+        progress = (ratio - floor) / (bands[reached] - floor) if nxt else 1.0
         rows.append({"lift": name, "est": best[gid], "ratio": ratio, "level": label, "bands": bands,
-                     "next": (LEVELS[reached], nxt) if nxt else None})
+                     "next": (LEVELS[reached], nxt) if nxt else None, "progress": progress,
+                     "to_go": nxt - best[gid] if nxt else 0.0})
     return rows
 
 
@@ -612,17 +616,19 @@ def render(s: dict, *, generated: dt.datetime) -> str:
         rows = []
         for r in s["standards"]:
             bands = ", ".join(f"{n} {b:g}× ({_fmt(b * s['bodyweight'])} {unit})" for n, b in zip(LEVELS, r["bands"]))
-            nxt = (f'{r["next"][0]} at {_fmt(r["next"][1])} {unit}' if r["next"] else "top of the table")
+            nxt = (f'{r["next"][0]} at {_fmt(r["next"][1])} {unit} · {_fmt(r["to_go"])} {unit} to go'
+                   if r["next"] else "top of the table")
             rows.append(f'<tr data-tip="{_e(bands)}"><td>{_e(r["lift"])}</td><td class="num">{_fmt(r["est"])}</td>'
                         f'<td class="num">{r["ratio"]:.2f}×</td><td>{band_meter(r["ratio"], r["bands"])}</td>'
-                        f'<td>{_e(r["level"])}</td><td class="sub">{_e(nxt)}</td></tr>')
+                        f'<td>{_e(r["level"])}</td><td>{meter(r["progress"], 1, "s6")}'
+                        f'<span class="sub">{r["progress"]:.0%} · {_e(nxt)}</span></td></tr>')
         parts.append('<section class="card wide"><h2>Strength level</h2><p class="sub">Your best estimated 1RM of '
                      f'the last six weeks as a multiple of bodyweight ({_fmt(s["bodyweight"])} {unit}), against rough '
                      'standards for men (crowd-sourced tables like Strength Level\'s). Ticks mark beginner, novice, '
                      'intermediate, advanced and elite. Ballpark only: the tables are for free barbells, and 1RMs '
                      'estimated from sets of 10+ reps are loose (±10%). Hover a row for the thresholds.</p>'
                      '<table><thead><tr><th>Lift</th><th class="num">Est. 1RM</th><th class="num">× bodyweight</th>'
-                     '<th></th><th>Level</th><th>Next</th></tr></thead><tbody>' + "".join(rows) + "</tbody></table></section>")
+                     '<th></th><th>Level</th><th>To the next level</th></tr></thead><tbody>' + "".join(rows) + "</tbody></table></section>")
 
     weekly = [(w, s["tonnes_by_week"].get(w, 0.0), f"Week of {_day(w)}: {_fmt(s['tonnes_by_week'].get(w, 0.0))} t")
               for w in s["weeks"][-52:]]
@@ -783,6 +789,7 @@ h3 { font-size: 13px; margin: 0; font-weight: 600; }
 .tile .label { color: var(--ink-2); font-size: 12px; }
 .tile .value { font-size: 24px; font-weight: 650; }
 .tile .sub { margin: 0; }
+td > .meter + .sub { display: block; margin: 4px 0 0; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
 .big { font-size: 22px; font-weight: 650; margin: 2px 0; }
 .big small { font-size: 12px; font-weight: 400; color: var(--ink-2); }
